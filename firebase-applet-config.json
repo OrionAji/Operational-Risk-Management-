@@ -6,5 +6,6 @@
   "firestoreDatabaseId": "(default)",
   "storageBucket": "orm-407-actg-app.firebasestorage.app",
   "messagingSenderId": "1001409586964",
-  "measurementId": ""
+  "measurementId": "",
+  "recaptchaSiteKey": "6LdcrD8uAAAAAHmiK2crP4T5a4Elb8co_gCWp9av"
 }

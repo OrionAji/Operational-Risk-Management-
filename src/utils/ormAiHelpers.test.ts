@@ -120,8 +120,9 @@ test('sanitizeMitigationDraft strips code fences and caps output at 2000 charact
   assert.equal(sanitizeMitigationDraft(oversized).length, 2000);
 });
 
-test('formatGeminiError returns actionable messages for offline, unenabled AI Logic, and quota errors', () => {
+test('formatGeminiError returns actionable messages for offline, App Check, unenabled AI Logic, and quota errors', () => {
   assert.match(formatGeminiError(new Error('Failed to fetch')), /active internet connection/i);
+  assert.match(formatGeminiError(new Error('app-check/fetch-status-error')), /App Check verification failed/i);
   assert.match(
     formatGeminiError(new Error('PERMISSION_DENIED: 403 FirebaseAI API not enabled')),
     /orm-407-actg-app/

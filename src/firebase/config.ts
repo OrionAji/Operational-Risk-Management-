@@ -1,5 +1,10 @@
 import { initializeApp } from 'firebase/app';
 import { getAI, GoogleAIBackend } from 'firebase/ai';
+import {
+  initializeAppCheck,
+  ReCaptchaEnterpriseProvider,
+  type AppCheck,
+} from 'firebase/app-check';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import {
   doc,
@@ -11,9 +16,28 @@ import {
 import { getMessaging, isSupported, type Messaging } from 'firebase/messaging';
 import firebaseConfig from '../../firebase-applet-config.json';
 
+declare global {
+  interface Window {
+    FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean | string;
+  }
+}
+
 export const BOOTSTRAP_ADMIN_EMAIL = 'ajigamaliel30@gmail.com';
 
 const app = initializeApp(firebaseConfig);
+
+export let appCheck: AppCheck | null = null;
+
+const recaptchaSiteKey = (firebaseConfig.recaptchaSiteKey || '').trim();
+if (typeof window !== 'undefined' && recaptchaSiteKey) {
+  if (import.meta.env.DEV) {
+    window.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+  }
+  appCheck = initializeAppCheck(app, {
+    provider: new ReCaptchaEnterpriseProvider(recaptchaSiteKey),
+    isTokenAutoRefreshEnabled: true,
+  });
+}
 
 export const GEMINI_MODEL_ID = 'gemini-4-hydrogen';
 export const ai = getAI(app, { backend: new GoogleAIBackend() });

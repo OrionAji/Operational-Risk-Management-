@@ -238,6 +238,10 @@ export function formatGeminiError(err: unknown): string {
     return 'Gemini AI requires an active internet connection. Your ORM checklist still works offline.';
   }
 
+  if (lower.includes('app-check') || lower.includes('appcheck') || lower.includes('recaptcha')) {
+    return 'Firebase App Check verification failed. Refresh the page or register your local App Check debug token in Firebase Console.';
+  }
+
   if (
     lower.includes('permission_denied') ||
     lower.includes('api_key') ||
