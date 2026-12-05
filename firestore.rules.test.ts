@@ -75,9 +75,7 @@ function canCommandUpdateOrm(
   if (!['CO', 'GOO', 'Comd'].includes(actorRole.commandRole)) return false;
   // Terminal state lock
   if (['CLEARED', 'APPROVED', 'REJECTED'].includes(String(existing.status))) return false;
-  // Anti-self-approval for CO/GOO (Comd is authorized to sign off on all missions including their own)
-  if (existing.pilotId === auth.uid && actorRole.commandRole !== 'Comd') return false;
-  // Authority check
+  // Authority check (CO <= 12, GOO <= 15, Comd all scores, including own submissions within authority)
   const reqRole = existing.requiredMdaRole as CommandRole;
   if (ROLE_RANK[actorRole.commandRole] < ROLE_RANK[reqRole]) return false;
   // Strict affected keys allowlist
@@ -156,7 +154,7 @@ test('Dirty Dozen #3, #5, #6: blocks unverified ORM submit, spoofed pilotId, and
   );
 });
 
-test('Dirty Dozen #7, #8, #9, #10: blocks self-approval, insufficient authority, terminal mutation, and ghost fields', () => {
+test('MDA thresholds allow self-sign-off within authority and enforce rank limits, terminal lock, and ghost fields', () => {
   const coAuth: MockAuth = { uid: 'u_co', email: 'co@407.mil', emailVerified: true };
   const coRole: MockUserRole = {
     uid: 'u_co',
@@ -166,9 +164,18 @@ test('Dirty Dozen #7, #8, #9, #10: blocks self-approval, insufficient authority,
     status: 'Verified',
     isAdmin: false,
   };
+  const gooAuth: MockAuth = { uid: 'u_goo', email: 'goo@407.mil', emailVerified: true };
+  const gooRole: MockUserRole = {
+    uid: 'u_goo',
+    displayName: 'LtCol Rostova',
+    rankCallsign: 'LtCol / VECTOR',
+    commandRole: 'GOO',
+    status: 'Verified',
+    isAdmin: false,
+  };
   const basePending = {
     pilotId: 'u_co',
-    totalScore: 9,
+    totalScore: 12,
     requiredMdaRole: 'CO',
     status: 'PENDING CO SIGN-OFF',
     decisionByUid: '',
@@ -176,7 +183,7 @@ test('Dirty Dozen #7, #8, #9, #10: blocks self-approval, insufficient authority,
     decisionByRole: '',
     commandRemarks: '',
   };
-  // #7 Self-approval blocked
+  // CO CAN approve own <= 12-pt (CO) ORM
   assert.equal(
     canCommandUpdateOrm(coAuth, coRole, basePending, {
       ...basePending,
@@ -184,14 +191,14 @@ test('Dirty Dozen #7, #8, #9, #10: blocks self-approval, insufficient authority,
       decisionByUid: 'u_co',
       decisionByName: 'Maj Vance',
       decisionByRole: 'CO',
-      commandRemarks: 'Self approved',
+      commandRemarks: 'CO self-authorized within 12-pt threshold.',
       decidedAt: 'NOW',
       updatedAt: 'NOW',
     }),
-    false
+    true
   );
-  // #8 CO cannot approve GOO-required ORM
-  const gooPending = { ...basePending, pilotId: 'u_p2', totalScore: 14, requiredMdaRole: 'GOO', status: 'PENDING GOO SIGN-OFF' };
+  // CO CANNOT approve 13-15-pt (GOO) ORM (own or others)
+  const gooPending = { ...basePending, totalScore: 14, requiredMdaRole: 'GOO', status: 'PENDING GOO SIGN-OFF' };
   assert.equal(
     canCommandUpdateOrm(coAuth, coRole, gooPending, {
       ...gooPending,
@@ -200,6 +207,37 @@ test('Dirty Dozen #7, #8, #9, #10: blocks self-approval, insufficient authority,
       decisionByName: 'Maj Vance',
       decisionByRole: 'CO',
       commandRemarks: 'Approved',
+      decidedAt: 'NOW',
+      updatedAt: 'NOW',
+    }),
+    false
+  );
+  // GOO CAN approve own <= 12-pt (CO) and 13-15-pt (GOO) ORM
+  assert.equal(
+    canCommandUpdateOrm(gooAuth, gooRole, { ...gooPending, pilotId: 'u_goo', totalScore: 15 }, {
+      ...gooPending,
+      pilotId: 'u_goo',
+      totalScore: 15,
+      status: 'APPROVED',
+      decisionByUid: 'u_goo',
+      decisionByName: 'LtCol Rostova',
+      decisionByRole: 'GOO',
+      commandRemarks: 'GOO self-authorized within 15-pt threshold.',
+      decidedAt: 'NOW',
+      updatedAt: 'NOW',
+    }),
+    true
+  );
+  // GOO CANNOT approve 16+ pt (Comd) ORM (own or others)
+  const comdPending = { ...basePending, pilotId: 'u_goo', totalScore: 16, requiredMdaRole: 'Comd', status: 'PENDING COMD SIGN-OFF' };
+  assert.equal(
+    canCommandUpdateOrm(gooAuth, gooRole, comdPending, {
+      ...comdPending,
+      status: 'APPROVED',
+      decisionByUid: 'u_goo',
+      decisionByName: 'LtCol Rostova',
+      decisionByRole: 'GOO',
+      commandRemarks: 'Attempting Comd level',
       decidedAt: 'NOW',
       updatedAt: 'NOW',
     }),

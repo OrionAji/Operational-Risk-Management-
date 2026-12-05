@@ -256,19 +256,19 @@ export const CommandQueueView: React.FC<CommandQueueViewProps> = ({
                       </p>
                     )}
 
-                    {isSelf && isPendingOrmStatus(orm.status) && user.commandRole !== 'Comd' && (
+                    {isSelf && isPendingOrmStatus(orm.status) && !approvalCheck.allowed && (
                       <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#C62828] dark:text-[#F87171]">
                         <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>
-                          Your submission — Anti-Self-Approval active (requires {orm.requiredMdaRole}{' '}
-                          independent sign-off)
+                          Your submission — Routed to {orm.requiredMdaRole} (exceeds {user.commandRole}{' '}
+                          authority threshold)
                         </span>
                       </div>
                     )}
 
-                    {isSelf && isPendingOrmStatus(orm.status) && user.commandRole === 'Comd' && (
-                      <div className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                        Your submission · Commander sign-off authorized
+                    {isSelf && isPendingOrmStatus(orm.status) && approvalCheck.allowed && (
+                      <div className="text-xs font-medium text-[#2E7D32] dark:text-emerald-400">
+                        Your submission · {user.commandRole} sign-off authorized
                       </div>
                     )}
                   </div>

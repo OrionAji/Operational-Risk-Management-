@@ -69,64 +69,86 @@ test('variable exact-score pickers (Sleep Cycle 1-3, Personal Stress 1-4, Evalua
   assert.match(result.topRiskDrivers[0], /Sortie Type: Evaluation \(6 pts\) \(\+6\)/);
 });
 
-test('Anti-Self-Approval Rule escalates CO -> GOO -> Comd on elevated risk submissions', () => {
-  // CO submits 9-pt Moderate Risk -> escalates CO -> GOO
-  const coMod = resolveRequiredMda(9, 'CO');
-  assert.equal(coMod.baseMdaRole, 'CO');
-  assert.equal(coMod.requiredMdaRole, 'GOO');
-  assert.equal(coMod.escalated, true);
+test('MDA routing follows exact score thresholds for Pilot, CO, GOO, and Comd', () => {
+  // <= 5 pts: always Pilot Flying (auto-cleared)
+  assert.equal(resolveRequiredMda(5, 'Pilot').requiredMdaRole, 'Pilot');
+  assert.equal(resolveRequiredMda(5, 'CO').requiredMdaRole, 'Pilot');
 
-  // GOO submits 14-pt High Risk -> escalates GOO -> Comd
-  const gooHigh = resolveRequiredMda(14, 'GOO');
-  assert.equal(gooHigh.baseMdaRole, 'GOO');
-  assert.equal(gooHigh.requiredMdaRole, 'Comd');
-  assert.equal(gooHigh.escalated, true);
+  // 6-12 pts: routed to CO regardless of submitter role
+  const coAt12 = resolveRequiredMda(12, 'CO');
+  assert.equal(coAt12.requiredMdaRole, 'CO');
+  assert.equal(coAt12.escalated, false);
+  assert.equal(resolveRequiredMda(9, 'Pilot').requiredMdaRole, 'CO');
 
-  // Pilot submits 9-pt Moderate Risk -> stays CO (no escalation)
-  const pilotMod = resolveRequiredMda(9, 'Pilot');
-  assert.equal(pilotMod.requiredMdaRole, 'CO');
-  assert.equal(pilotMod.escalated, false);
+  // 13-15 pts: routed to GOO (even when submitted by CO)
+  const coAt13 = resolveRequiredMda(13, 'CO');
+  assert.equal(coAt13.requiredMdaRole, 'GOO');
+  assert.equal(coAt13.escalated, false);
+  assert.equal(resolveRequiredMda(15, 'GOO').requiredMdaRole, 'GOO');
 
-  // CO submits 4-pt Low Risk -> remains Pilot auto-cleared
-  const coLow = resolveRequiredMda(4, 'CO');
-  assert.equal(coLow.requiredMdaRole, 'Pilot');
-  assert.equal(coLow.escalated, false);
+  // 16+ pts: routed to Comd (even when submitted by CO or GOO)
+  assert.equal(resolveRequiredMda(16, 'CO').requiredMdaRole, 'Comd');
+  assert.equal(resolveRequiredMda(16, 'GOO').requiredMdaRole, 'Comd');
+  assert.equal(resolveRequiredMda(18, 'Comd').requiredMdaRole, 'Comd');
 });
 
-test('canUserApproveOrm enforces anti-self-approval, authority level, and terminal locks', () => {
-  const coUser: UserRoleProfile = {
-    uid: 'uid_co',
-    displayName: 'Maj Vance',
-    rankCallsign: 'Maj / HAWK',
-    commandRole: 'CO',
+test('canUserApproveOrm enforces rank authority thresholds including self-authorization within authority', () => {
+  const pilotUser: UserRoleProfile = {
+    uid: 'uid_pilot',
+    displayName: '1Lt Brooks',
+    rankCallsign: '1Lt / VIPER',
+    commandRole: 'Pilot',
     status: 'Verified',
     isAdmin: false,
     createdAt: '',
     updatedAt: '',
   };
-  const gooUser: UserRoleProfile = { ...coUser, uid: 'uid_goo', commandRole: 'GOO' };
-  const comdUser: UserRoleProfile = { ...coUser, uid: 'uid_comd', commandRole: 'Comd' };
+  const coUser: UserRoleProfile = { ...pilotUser, uid: 'uid_co', displayName: 'Maj Vance', commandRole: 'CO' };
+  const gooUser: UserRoleProfile = { ...pilotUser, uid: 'uid_goo', displayName: 'LtCol Rostova', commandRole: 'GOO' };
+  const comdUser: UserRoleProfile = { ...pilotUser, uid: 'uid_comd', displayName: 'Col Steel', commandRole: 'Comd' };
 
-  // CO cannot approve own submission
+  // Pilot cannot approve any elevated ORM (even own)
+  assert.equal(
+    canUserApproveOrm(pilotUser, { pilotId: 'uid_pilot', requiredMdaRole: 'CO', status: 'PENDING CO SIGN-OFF' }).allowed,
+    false
+  );
+
+  // CO can approve <= 12 (CO) missions INCLUDING their own, but NOT 13-15 (GOO) or 16+ (Comd)
   assert.equal(
     canUserApproveOrm(coUser, { pilotId: 'uid_co', requiredMdaRole: 'CO', status: 'PENDING CO SIGN-OFF' }).allowed,
-    false
+    true
   );
-  // GOO cannot approve own submission
   assert.equal(
-    canUserApproveOrm(gooUser, { pilotId: 'uid_goo', requiredMdaRole: 'GOO', status: 'PENDING GOO SIGN-OFF' }).allowed,
+    canUserApproveOrm(coUser, { pilotId: 'uid_co', requiredMdaRole: 'GOO', status: 'PENDING GOO SIGN-OFF' }).allowed,
     false
   );
-  // CO cannot approve GOO-level submission
   assert.equal(
     canUserApproveOrm(coUser, { pilotId: 'uid_p1', requiredMdaRole: 'GOO', status: 'PENDING GOO SIGN-OFF' }).allowed,
     false
   );
-  // GOO can approve CO's escalated 9-pt mission
+  assert.equal(
+    canUserApproveOrm(coUser, { pilotId: 'uid_co', requiredMdaRole: 'Comd', status: 'PENDING COMD SIGN-OFF' }).allowed,
+    false
+  );
+
+  // GOO can approve <= 15 (CO and GOO) missions INCLUDING their own, but NOT 16+ (Comd)
+  assert.equal(
+    canUserApproveOrm(gooUser, { pilotId: 'uid_goo', requiredMdaRole: 'CO', status: 'PENDING CO SIGN-OFF' }).allowed,
+    true
+  );
+  assert.equal(
+    canUserApproveOrm(gooUser, { pilotId: 'uid_goo', requiredMdaRole: 'GOO', status: 'PENDING GOO SIGN-OFF' }).allowed,
+    true
+  );
   assert.equal(
     canUserApproveOrm(gooUser, { pilotId: 'uid_co', requiredMdaRole: 'GOO', status: 'PENDING GOO SIGN-OFF' }).allowed,
     true
   );
+  assert.equal(
+    canUserApproveOrm(gooUser, { pilotId: 'uid_goo', requiredMdaRole: 'Comd', status: 'PENDING COMD SIGN-OFF' }).allowed,
+    false
+  );
+
   // Comd can approve all pending missions (CO, GOO, Comd) INCLUDING their own
   assert.equal(
     canUserApproveOrm(comdUser, { pilotId: 'uid_p1', requiredMdaRole: 'CO', status: 'PENDING CO SIGN-OFF' }).allowed,

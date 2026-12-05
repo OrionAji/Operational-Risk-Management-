@@ -93,12 +93,7 @@ service cloud.firestore {
     }
 
     function expectedRequiredMda(score, pilotRole) {
-      return score <= 5 ? 'Pilot'
-        : (score <= 12
-            ? (pilotRole == 'Pilot' ? 'CO' : (pilotRole == 'CO' ? 'GOO' : 'Comd'))
-            : (score <= 15
-                ? (pilotRole in ['Pilot', 'CO'] ? 'GOO' : 'Comd')
-                : 'Comd'));
+      return score <= 5 ? 'Pilot' : (score <= 12 ? 'CO' : (score <= 15 ? 'GOO' : 'Comd'));
     }
 
     function expectedInitialStatus(reqMda) {
@@ -370,7 +365,7 @@ service cloud.firestore {
         && incoming().submittedAt == request.time
         && incoming().updatedAt == request.time;
 
-      // Action-Based Update: Command Sign-Off (Terminal Lock + Anti-Self-Approval for CO/GOO + Comd Full Authority)
+      // Action-Based Update: Command Sign-Off (Terminal Lock + Rank-Threshold MDA Authority: CO <= 12, GOO <= 15, Comd all scores, including own missions)
       allow update: if isEmailVerified()
         && isValidId(ormId)
         && isValidOrmSubmission(incoming())
@@ -380,7 +375,6 @@ service cloud.firestore {
         && incoming().submittedAt == existing().submittedAt
         && incoming().updatedAt == request.time
         && existing().status in ['PENDING CO SIGN-OFF', 'PENDING GOO SIGN-OFF', 'PENDING COMD SIGN-OFF']
-        && (existing().pilotId != request.auth.uid || actorCommandRole() == 'Comd')
         && actorCommandRank() >= roleRank(existing().requiredMdaRole)
         && incoming().status in ['APPROVED', 'REJECTED']
         && incoming().decisionByUid == request.auth.uid

@@ -836,11 +836,12 @@ export function buildAutostartPreviewData(roleParam: string | null): PreviewSeed
   selMod.winds_destination = { optionId: 'high', points: 2 };
   const evalMod = evaluateOrmChecklist(selMod, 'Pilot');
 
-  // Sample 2: Maj Mercer (CO) — 10 pts MODERATE escalated CO -> GOO (Anti-Self-Approval!)
+  // Sample 2: Maj Mercer (CO) — 14 pts HIGH RISK routed to GOO (exceeds CO <= 12 threshold)
   const selEsc = getDefaultSelections();
   selEsc.consecutive_flying_days = { optionId: '5_to_7', points: 2 };
   selEsc.personal_stress = { optionId: 'medium', points: 3 };
-  selEsc.low_level_sortie = { optionId: 'lowat', points: 2 };
+  selEsc.sortie_type = { optionId: 'cas_sat_bsa', points: 2 };
+  selEsc.low_level_sortie = { optionId: 'mountainous_hi_da', points: 4 };
   selEsc.wx_destination = { optionId: 'imc', points: 1 };
   selEsc.night_illumination = { optionId: 'low_illum', points: 2 };
   const evalEsc = evaluateOrmChecklist(selEsc, 'CO');
@@ -1064,9 +1065,9 @@ export function buildAutostartPreviewData(roleParam: string | null): PreviewSeed
       actorRole: 'CO',
       targetPilotId: 'preview_co',
       summary:
-        'Maj David Mercer (HAWK 21) scored 10 pts (MODERATE RISK) — auto-escalated CO -> GOO.',
-      score: 10,
-      riskLevel: 'MODERATE',
+        'Maj David Mercer (HAWK 21) scored 14 pts (HIGH RISK) — routed to GOO.',
+      score: 14,
+      riskLevel: 'HIGH',
       timestamp: minsAgo(38),
     },
     {
@@ -1124,11 +1125,11 @@ export function buildAutostartPreviewData(roleParam: string | null): PreviewSeed
       senderUid: 'preview_co',
       pilotName: 'Maj David Mercer',
       missionCallsign: 'HAWK 21',
-      score: 10,
-      riskLevel: 'MODERATE',
+      score: 14,
+      riskLevel: 'HIGH',
       topRiskDrivers: evalEsc.topRiskDrivers,
-      title: 'MODERATE RISK (10 pts) — Escalated to GOO',
-      body: `Maj David Mercer (HAWK 21, C-130J #4074). Anti-Self-Approval escalation from CO.`,
+      title: 'HIGH RISK (14 pts) — GOO Sign-Off Required',
+      body: `Maj David Mercer (HAWK 21, C-130J #4074). Score exceeds CO authority (13–15 pts routed to GOO).`,
       readBy: [],
       createdAt: minsAgo(38),
     },

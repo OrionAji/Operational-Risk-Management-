@@ -108,79 +108,20 @@ export function getBaseMdaForScore(totalScore: number): CommandRole {
 }
 
 /**
- * Anti-Self-Approval Rule:
- * If the submitting pilot holds (or outranks) the required MDA role on an elevated-risk
- * sortie (>= 6 pts), automatically escalate approval to the next higher authority
- * (CO -> GOO -> Comd) so no pilot approves their own elevated-risk mission.
+ * Score-based Mission Decision Authority (MDA) routing:
+ * - <= 5 pts (LOW): Pilot Flying (auto-cleared)
+ * - 6-12 pts (MODERATE): CO (authorizable by CO, GOO, or Comd, including own missions)
+ * - 13-15 pts (HIGH): GOO (authorizable by GOO or Comd, including own missions; CO routed to GOO)
+ * - >= 16 pts (SEVERE): Comd (authorizable only by Comd, including own missions)
  */
 export function resolveRequiredMda(
   totalScore: number,
-  pilotRole: CommandRole
+  _pilotRole: CommandRole
 ): { baseMdaRole: CommandRole; requiredMdaRole: CommandRole; escalated: boolean; escalationReason: string | null } {
   const baseMdaRole = getBaseMdaForScore(totalScore);
-  if (totalScore <= 5) {
-    return {
-      baseMdaRole: 'Pilot',
-      requiredMdaRole: 'Pilot',
-      escalated: false,
-      escalationReason: null,
-    };
-  }
-
-  // Score 6-12: base CO
-  if (baseMdaRole === 'CO') {
-    if (pilotRole === 'CO') {
-      return {
-        baseMdaRole,
-        requiredMdaRole: 'GOO',
-        escalated: true,
-        escalationReason: 'Anti-Self-Approval: CO submission auto-escalated to GOO',
-      };
-    }
-    if (pilotRole === 'GOO') {
-      return {
-        baseMdaRole,
-        requiredMdaRole: 'Comd',
-        escalated: true,
-        escalationReason: 'Anti-Self-Approval: GOO submission auto-escalated to Comd',
-      };
-    }
-    if (pilotRole === 'Comd') {
-      return {
-        baseMdaRole,
-        requiredMdaRole: 'Comd',
-        escalated: true,
-        escalationReason: 'Commander Authority: Routed to Comd for mission sign-off',
-      };
-    }
-    return { baseMdaRole, requiredMdaRole: 'CO', escalated: false, escalationReason: null };
-  }
-
-  // Score 13-15: base GOO
-  if (baseMdaRole === 'GOO') {
-    if (pilotRole === 'GOO') {
-      return {
-        baseMdaRole,
-        requiredMdaRole: 'Comd',
-        escalated: true,
-        escalationReason: 'Anti-Self-Approval: GOO submission auto-escalated to Comd',
-      };
-    }
-    if (pilotRole === 'Comd') {
-      return {
-        baseMdaRole,
-        requiredMdaRole: 'Comd',
-        escalated: true,
-        escalationReason: 'Commander Authority: Routed to Comd for mission sign-off',
-      };
-    }
-    return { baseMdaRole, requiredMdaRole: 'GOO', escalated: false, escalationReason: null };
-  }
-
-  // Score 16+: base Comd (Commander is authorized to sign off on all missions including their own)
   return {
-    baseMdaRole: 'Comd',
-    requiredMdaRole: 'Comd',
+    baseMdaRole,
+    requiredMdaRole: baseMdaRole,
     escalated: false,
     escalationReason: null,
   };
@@ -283,12 +224,6 @@ export function canUserApproveOrm(
   }
   if (!isPendingOrmStatus(orm.status)) {
     return { allowed: false, reason: 'This ORM has already reached a final status.' };
-  }
-  if (orm.pilotId === user.uid && user.commandRole !== 'Comd') {
-    return {
-      allowed: false,
-      reason: 'Anti-Self-Approval Rule: You cannot approve or reject your own elevated-risk mission.',
-    };
   }
   if (ROLE_HIERARCHY[user.commandRole] < ROLE_HIERARCHY[orm.requiredMdaRole]) {
     return {
