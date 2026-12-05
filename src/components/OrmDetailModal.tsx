@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { CheckCircle2, XCircle, X, Lock, ShieldAlert, FileText } from 'lucide-react';
+import { CheckCircle2, XCircle, X, Lock, ShieldAlert, FileText, Printer } from 'lucide-react';
 import { ORM_SECTIONS } from '../data/ormChecklist';
 import type { OrmSubmission, UserRoleProfile } from '../types/orm';
 import { canUserApproveOrm, RISK_TIER_CONFIG, ROLE_FULL_LABELS } from '../utils/ormScoring';
+import { buildPrintableOrmFromSubmission, printOrmSheet } from '../utils/ormPrintSheet';
 import { getRiskBannerTextColor, OrmStatusText, RiskTierBadge, RiskTierIcon } from './RiskVisuals';
 
 interface OrmDetailModalProps {
@@ -88,15 +89,27 @@ export const OrmDetailModal: React.FC<OrmDetailModalProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close mission ORM breakdown"
-            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg bg-black/15 hover:bg-black/25 shrink-0 transition-colors"
-            style={{ color: bannerTextColor }}
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => printOrmSheet(buildPrintableOrmFromSubmission(orm))}
+              className="min-h-[40px] px-3 inline-flex items-center gap-1.5 rounded-lg bg-black/15 hover:bg-black/25 text-xs font-semibold transition-colors whitespace-nowrap"
+              style={{ color: bannerTextColor }}
+            >
+              <Printer className="w-4 h-4" aria-hidden="true" />
+              <span>Print / PDF</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close mission ORM breakdown"
+              className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg bg-black/15 hover:bg-black/25 transition-colors"
+              style={{ color: bannerTextColor }}
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Scrollable Breakdown Body */}

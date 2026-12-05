@@ -5,6 +5,7 @@ import {
   ChevronRight,
   CloudUpload,
   Loader2,
+  Printer,
   RotateCcw,
   Send,
   ShieldAlert,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { ORM_CHECKLIST_ITEMS, ORM_SECTIONS } from '../data/ormChecklist';
 import { draftRiskMitigations, scanPaperOrmSheet } from '../services/geminiOrmService';
+import { buildPrintableOrmFromDraft, printOrmSheet } from '../utils/ormPrintSheet';
 import type {
   OrmEvaluationResult,
   OrmSelectionMap,
@@ -455,6 +457,27 @@ export const OrmChecklistView: React.FC<OrmChecklistViewProps> = ({
                         <Camera className="w-3.5 h-3.5" aria-hidden="true" />
                       )}
                       <span>{scanningPaper ? 'Scanning Sheet...' : 'Scan Paper ORM'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        printOrmSheet(
+                          buildPrintableOrmFromDraft({
+                            pilotName,
+                            rankCallsign,
+                            pilotRole: user.commandRole,
+                            sortieDate,
+                            aircraftTail,
+                            missionCallsign,
+                            mitigationNotes,
+                            evaluation,
+                          })
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                    >
+                      <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Print / PDF</span>
                     </button>
                     <button
                       type="button"
