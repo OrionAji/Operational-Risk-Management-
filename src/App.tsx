@@ -849,6 +849,7 @@ function AppShell() {
           <OrmChecklistView
             user={userProfile}
             mySubmissions={mySubmissions}
+            isOnline={isOnline}
             onSubmitOrm={handleSubmitOrm}
             onSelectSubmission={(orm) => setSelectedOrmId(orm.id)}
           />

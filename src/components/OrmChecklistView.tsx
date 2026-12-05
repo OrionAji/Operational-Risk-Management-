@@ -1,13 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
+  Camera,
   CheckCircle2,
   ChevronRight,
   CloudUpload,
+  Loader2,
   RotateCcw,
   Send,
   ShieldAlert,
+  Sparkles,
+  X,
 } from 'lucide-react';
 import { ORM_CHECKLIST_ITEMS, ORM_SECTIONS } from '../data/ormChecklist';
+import { draftRiskMitigations, scanPaperOrmSheet } from '../services/geminiOrmService';
 import type {
   OrmEvaluationResult,
   OrmSelectionMap,
@@ -32,6 +37,7 @@ import {
 interface OrmChecklistViewProps {
   user: UserRoleProfile;
   mySubmissions: OrmSubmission[];
+  isOnline?: boolean;
   onSubmitOrm: (payload: {
     pilotName: string;
     rankCallsign: string;
@@ -47,6 +53,7 @@ interface OrmChecklistViewProps {
 export const OrmChecklistView: React.FC<OrmChecklistViewProps> = ({
   user,
   mySubmissions,
+  isOnline = true,
   onSubmitOrm,
   onSelectSubmission,
 }) => {
@@ -64,6 +71,19 @@ export const OrmChecklistView: React.FC<OrmChecklistViewProps> = ({
     message: string;
     status: string;
     colorHex: string;
+  } | null>(null);
+  const scanInputRef = useRef<HTMLInputElement | null>(null);
+  const [scanningPaper, setScanningPaper] = useState(false);
+  const [scanFeedback, setScanFeedback] = useState<{
+    type: 'success' | 'error';
+    title: string;
+    details: string;
+    warnings?: string[];
+  } | null>(null);
+  const [draftingMitigations, setDraftingMitigations] = useState(false);
+  const [mitigationAiStatus, setMitigationAiStatus] = useState<{
+    type: 'success' | 'error';
+    message: string;
   } | null>(null);
 
   const evaluation = useMemo(
@@ -92,6 +112,92 @@ export const OrmChecklistView: React.FC<OrmChecklistViewProps> = ({
     setMitigationNotes('');
     setValidationErrors([]);
     setSubmitBanner(null);
+    setScanFeedback(null);
+    setMitigationAiStatus(null);
+  };
+
+  const handleScanPaperFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setScanFeedback(null);
+    setScanningPaper(true);
+    try {
+      const result = await scanPaperOrmSheet(file, selections);
+      setSelections(result.selections);
+
+      if (result.headerUpdates.pilotName) {
+        setPilotName(result.headerUpdates.pilotName);
+      }
+      if (result.headerUpdates.sortieDate) {
+        setSortieDate(result.headerUpdates.sortieDate);
+      }
+      if (result.headerUpdates.aircraftTail) {
+        setAircraftTail(result.headerUpdates.aircraftTail);
+      }
+      if (result.headerUpdates.missionCallsign) {
+        setMissionCallsign(result.headerUpdates.missionCallsign);
+      }
+      if (result.headerUpdates.mitigationNotes) {
+        setMitigationNotes(result.headerUpdates.mitigationNotes);
+      }
+
+      const detailsParts = [
+        `Pre-filled ${result.matchedCount} checklist item${result.matchedCount === 1 ? '' : 's'} from "${file.name}".`,
+      ];
+      if (result.confidenceNotes) {
+        detailsParts.push(result.confidenceNotes);
+      }
+      detailsParts.push('Verify every score and header field before submitting.');
+
+      setScanFeedback({
+        type: 'success',
+        title: 'Gemini Paper ORM Scan Complete',
+        details: detailsParts.join(' '),
+        warnings: result.warnings.length > 0 ? result.warnings : undefined,
+      });
+    } catch (err) {
+      setScanFeedback({
+        type: 'error',
+        title: 'Paper ORM Scan Failed',
+        details: err instanceof Error ? err.message : 'Unable to scan ORM sheet.',
+      });
+    } finally {
+      setScanningPaper(false);
+    }
+  };
+
+  const handleDraftMitigations = async () => {
+    setMitigationAiStatus(null);
+    setDraftingMitigations(true);
+    try {
+      const draft = await draftRiskMitigations({
+        evaluation,
+        aircraftTail,
+        missionCallsign,
+        sortieDate,
+        existingNotes: mitigationNotes,
+      });
+      setMitigationNotes((prev) => {
+        const trimmedPrev = prev.trim();
+        if (!trimmedPrev) {
+          return draft;
+        }
+        return `${trimmedPrev}\n\n--- AI Suggested Mitigations ---\n${draft}`.slice(0, 2000);
+      });
+      setMitigationAiStatus({
+        type: 'success',
+        message: 'Gemini drafted operational mitigations below. Review and tailor them before routing to your MDA.',
+      });
+    } catch (err) {
+      setMitigationAiStatus({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Unable to draft mitigations right now.',
+      });
+    } finally {
+      setDraftingMitigations(false);
+    }
   };
 
   const handleSubmit = async (e?: React.FormEvent) => {
@@ -317,22 +423,83 @@ export const OrmChecklistView: React.FC<OrmChecklistViewProps> = ({
                 aria-labelledby="sortie-header-heading"
                 className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6"
               >
-                <div className="flex items-center justify-between gap-4 mb-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                   <h2
                     id="sortie-header-heading"
                     className="font-display text-2xl font-bold text-slate-900 dark:text-slate-100"
                   >
                     Sortie & Aircrew Header
                   </h2>
-                  <button
-                    type="button"
-                    onClick={handleReset}
-                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Reset Form</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      ref={scanInputRef}
+                      type="file"
+                      accept="image/*,application/pdf"
+                      onChange={(e) => void handleScanPaperFile(e)}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={scanningPaper || !isOnline}
+                      onClick={() => scanInputRef.current?.click()}
+                      title={
+                        !isOnline
+                          ? 'Requires an active internet connection'
+                          : 'Upload or snap a photo of a paper 407 ACTG ORM sheet to auto-fill with Gemini AI'
+                      }
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-md border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/50 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+                    >
+                      {scanningPaper ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                      <span>{scanningPaper ? 'Scanning Sheet...' : 'Scan Paper ORM'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleReset}
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Reset Form</span>
+                    </button>
+                  </div>
                 </div>
+
+                {scanFeedback && (
+                  <div
+                    role={scanFeedback.type === 'error' ? 'alert' : 'status'}
+                    className={`mb-4 rounded-lg border p-3.5 text-xs flex items-start justify-between gap-3 ${
+                      scanFeedback.type === 'error'
+                        ? 'border-red-200 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-200'
+                        : 'border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-950 dark:text-indigo-100'
+                    }`}
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <p className="font-semibold flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{scanFeedback.title}</span>
+                      </p>
+                      <p className="leading-relaxed opacity-90">{scanFeedback.details}</p>
+                      {scanFeedback.warnings && scanFeedback.warnings.length > 0 && (
+                        <ul className="list-disc list-inside space-y-0.5 pt-1 opacity-85">
+                          {scanFeedback.warnings.map((w, idx) => (
+                            <li key={idx}>{w}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Dismiss scan message"
+                      onClick={() => setScanFeedback(null)}
+                      className="p-1 rounded hover:bg-black/10 dark:hover:bg-white/10 shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   <div>
@@ -602,25 +769,65 @@ export const OrmChecklistView: React.FC<OrmChecklistViewProps> = ({
                   className="bg-white dark:bg-slate-900 border rounded-xl p-5 sm:p-6"
                   style={{ borderColor: evaluation.riskMeta.colorHex }}
                 >
-                  <div className="flex items-center justify-between gap-3 mb-2">
+                  <div className="flex flex-wrap items-center justify-between gap-3 mb-2">
                     <h2
                       id="mitigation-notes-heading"
                       className="font-display text-2xl font-bold text-slate-900 dark:text-slate-100"
                     >
                       Mitigation Notes / Remarks
                     </h2>
-                    <span
-                      className={`text-xs font-semibold ${
-                        evaluation.riskLevel === 'SEVERE'
-                          ? 'text-[#C62828] dark:text-[#F87171]'
-                          : evaluation.riskLevel === 'HIGH'
-                            ? 'text-[#E65100] dark:text-[#FB923C]'
-                            : 'text-[#B45309] dark:text-[#FBBF24]'
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        disabled={draftingMitigations || !isOnline}
+                        onClick={() => void handleDraftMitigations()}
+                        title={
+                          !isOnline
+                            ? 'Requires an active internet connection'
+                            : 'Generate tailored 407 ACTG risk mitigation bullets with Gemini AI'
+                        }
+                        className="inline-flex items-center gap-1.5 min-h-[32px] px-2.5 py-1 rounded-md border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/50 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+                      >
+                        {draftingMitigations ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                        <span>{draftingMitigations ? 'Drafting...' : 'AI Draft Mitigations'}</span>
+                      </button>
+                      <span
+                        className={`text-xs font-semibold ${
+                          evaluation.riskLevel === 'SEVERE'
+                            ? 'text-[#C62828] dark:text-[#F87171]'
+                            : evaluation.riskLevel === 'HIGH'
+                              ? 'text-[#E65100] dark:text-[#FB923C]'
+                              : 'text-[#B45309] dark:text-[#FBBF24]'
+                        }`}
+                      >
+                        Required (Score &ge; 6)
+                      </span>
+                    </div>
+                  </div>
+                  {mitigationAiStatus && (
+                    <div
+                      role={mitigationAiStatus.type === 'error' ? 'alert' : 'status'}
+                      className={`mb-3 rounded-lg border px-3 py-2 text-xs flex items-start justify-between gap-2 ${
+                        mitigationAiStatus.type === 'error'
+                          ? 'border-red-200 dark:border-red-800/70 bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-200'
+                          : 'border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-950 dark:text-indigo-100'
                       }`}
                     >
-                      Required (Score &ge; 6)
-                    </span>
-                  </div>
+                      <span>{mitigationAiStatus.message}</span>
+                      <button
+                        type="button"
+                        aria-label="Dismiss AI draft status"
+                        onClick={() => setMitigationAiStatus(null)}
+                        className="p-0.5 rounded hover:bg-black/10 dark:hover:bg-white/10 shrink-0"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
                   <p className="text-xs text-slate-600 dark:text-slate-400 mb-3">
                     Document concrete risk mitigations, crew briefings, alternate planning, or
                     operational gates for {ROLE_FULL_LABELS[evaluation.requiredMdaRole]} review.

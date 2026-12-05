@@ -1,4 +1,5 @@
 import { initializeApp } from 'firebase/app';
+import { getAI, GoogleAIBackend } from 'firebase/ai';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import {
   doc,
@@ -13,6 +14,9 @@ import firebaseConfig from '../../firebase-applet-config.json';
 export const BOOTSTRAP_ADMIN_EMAIL = 'ajigamaliel30@gmail.com';
 
 const app = initializeApp(firebaseConfig);
+
+export const GEMINI_MODEL_ID = 'gemini-4-hydrogen';
+export const ai = getAI(app, { backend: new GoogleAIBackend() });
 
 // Initialize Cloud Firestore with persistent IndexedDB offline caching & multi-tab sync
 export const db = initializeFirestore(
