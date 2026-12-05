@@ -6,6 +6,15 @@ export type RiskLevel = 'LOW' | 'MODERATE' | 'HIGH' | 'SEVERE';
 
 export type ThemePreference = 'light' | 'dark';
 
+export type AvatarPresetId =
+  | 'initials'
+  | 'wings-gold'
+  | 'flight-helmet'
+  | 'fighter-patch'
+  | 'airlift-407'
+  | 'radar-ops'
+  | 'night-nvg';
+
 export type OrmStatus =
   | 'CLEARED'
   | 'PENDING CO SIGN-OFF'
@@ -87,8 +96,29 @@ export interface UserRoleProfile {
   email?: string;
   notificationsEnabled?: boolean;
   themePreference?: ThemePreference;
+  rank?: string;
+  callsign?: string;
+  squadronUnit?: string;
+  aircraftQualification?: string;
+  totalFlightHours?: number;
+  bio?: string;
+  avatarPreset?: AvatarPresetId;
+  avatarDataUrl?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface PilotProfileUpdateInput {
+  displayName: string;
+  rank: string;
+  callsign: string;
+  rankCallsign: string;
+  squadronUnit: string;
+  aircraftQualification: string;
+  totalFlightHours?: number;
+  bio: string;
+  avatarPreset: AvatarPresetId;
+  avatarDataUrl: string;
 }
 
 export interface OrmSubmission {

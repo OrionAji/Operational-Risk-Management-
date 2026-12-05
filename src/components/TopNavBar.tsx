@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { Bell, LogOut, WifiOff, CloudUpload } from 'lucide-react';
 import type { ThemePreference, UserRoleProfile } from '../types/orm';
+import { PilotAvatar } from './PilotAvatar';
 import { PWAInstallButton } from './PWAInstallButton';
 import { ThemeToggleButton } from './ThemeToggleButton';
 
-export type ActiveTab = 'my-orm' | 'command-queue' | 'admin';
+export type ActiveTab = 'my-orm' | 'profile' | 'command-queue' | 'admin';
 
 interface TopNavBarProps {
   user: UserRoleProfile;
@@ -82,6 +83,19 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
               My Flight ORM
             </button>
 
+            <button
+              type="button"
+              onClick={() => onSelectTab('profile')}
+              aria-current={activeTab === 'profile' ? 'page' : undefined}
+              className={`relative py-5 transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'profile'
+                  ? 'text-slate-950 dark:text-white font-semibold after:absolute after:bottom-0 after:left-0 after:right-0 after:h-0.5 after:bg-[#0F172A] dark:after:bg-slate-100'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+              }`}
+            >
+              My Profile
+            </button>
+
             {hasCommandAccess && (
               <button
                 type="button"
@@ -145,15 +159,32 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
               )}
             </button>
 
-            <div className="hidden lg:flex flex-col items-end leading-tight pl-2 border-l border-slate-200 dark:border-slate-800">
-              <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 max-w-[140px] truncate">
-                {user.displayName}
-              </span>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                {user.commandRole}
-                {user.isAdmin ? ' · Admin' : ''}
-              </span>
-            </div>
+            <button
+              type="button"
+              onClick={() => onSelectTab('profile')}
+              aria-label="Open pilot profile"
+              title="Open My Profile"
+              className={`inline-flex items-center gap-2 rounded-lg p-1 lg:pl-2 lg:pr-2.5 lg:border-l border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0 ${
+                activeTab === 'profile' ? 'ring-1 ring-[#0F172A]/25 dark:ring-slate-300/30 bg-slate-100/80 dark:bg-slate-800/80' : ''
+              }`}
+            >
+              <PilotAvatar
+                displayName={user.displayName}
+                callsign={user.callsign}
+                avatarPreset={user.avatarPreset}
+                avatarDataUrl={user.avatarDataUrl}
+                size="sm"
+              />
+              <div className="hidden lg:flex flex-col items-start leading-tight">
+                <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 max-w-[140px] truncate">
+                  {user.displayName}
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                  {user.commandRole}
+                  {user.isAdmin ? ' · Admin' : ''}
+                </span>
+              </div>
+            </button>
 
             <button
               type="button"
@@ -169,52 +200,62 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
       </header>
 
       {/* Mobile Tab Strip (non-sticky so mobile viewport maintains >85% open reading area) */}
-      {(hasCommandAccess || user.isAdmin) && (
-        <nav
-          aria-label="Mobile sections"
-          className="md:hidden border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 flex items-center gap-1.5 overflow-x-auto"
+      <nav
+        aria-label="Mobile sections"
+        className="md:hidden border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 flex items-center gap-1.5 overflow-x-auto"
+      >
+        <button
+          type="button"
+          onClick={() => onSelectTab('my-orm')}
+          className={`min-h-[40px] px-3.5 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+            activeTab === 'my-orm'
+              ? 'bg-[#0F172A] dark:bg-slate-100 text-white dark:text-slate-950'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+          }`}
         >
+          My Flight ORM
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelectTab('profile')}
+          className={`min-h-[40px] px-3.5 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+            activeTab === 'profile'
+              ? 'bg-[#0F172A] dark:bg-slate-100 text-white dark:text-slate-950'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+          }`}
+        >
+          My Profile
+        </button>
+
+        {hasCommandAccess && (
           <button
             type="button"
-            onClick={() => onSelectTab('my-orm')}
+            onClick={() => onSelectTab('command-queue')}
             className={`min-h-[40px] px-3.5 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-              activeTab === 'my-orm'
+              activeTab === 'command-queue'
                 ? 'bg-[#0F172A] dark:bg-slate-100 text-white dark:text-slate-950'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
             }`}
           >
-            My Flight ORM
+            Command Queue {pendingQueueCount > 0 ? `(${pendingQueueCount})` : ''}
           </button>
+        )}
 
-          {hasCommandAccess && (
-            <button
-              type="button"
-              onClick={() => onSelectTab('command-queue')}
-              className={`min-h-[40px] px-3.5 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                activeTab === 'command-queue'
-                  ? 'bg-[#0F172A] dark:bg-slate-100 text-white dark:text-slate-950'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-              }`}
-            >
-              Command Queue {pendingQueueCount > 0 ? `(${pendingQueueCount})` : ''}
-            </button>
-          )}
-
-          {user.isAdmin && (
-            <button
-              type="button"
-              onClick={() => onSelectTab('admin')}
-              className={`min-h-[40px] px-3.5 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                activeTab === 'admin'
-                  ? 'bg-[#0F172A] dark:bg-slate-100 text-white dark:text-slate-950'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-              }`}
-            >
-              Admin {pendingUsersCount > 0 ? `(${pendingUsersCount})` : ''}
-            </button>
-          )}
-        </nav>
-      )}
+        {user.isAdmin && (
+          <button
+            type="button"
+            onClick={() => onSelectTab('admin')}
+            className={`min-h-[40px] px-3.5 py-1.5 rounded-md text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+              activeTab === 'admin'
+                ? 'bg-[#0F172A] dark:bg-slate-100 text-white dark:text-slate-950'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+            }`}
+          >
+            Admin {pendingUsersCount > 0 ? `(${pendingUsersCount})` : ''}
+          </button>
+        )}
+      </nav>
 
       {/* Offline / Pending Sync Banner (only visible when offline or syncing queued local writes) */}
       {(!isOnline || pendingSyncCount > 0) && (

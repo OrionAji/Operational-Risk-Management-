@@ -32,6 +32,37 @@
         "isAdmin": {
           "type": "boolean"
         },
+        "rank": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "callsign": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "squadronUnit": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "aircraftQualification": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "totalFlightHours": {
+          "type": "number"
+        },
+        "bio": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "avatarPreset": {
+          "type": "string",
+          "enum": ["", "initials", "wings-gold", "flight-helmet", "fighter-patch", "airlift-407", "radar-ops", "night-nvg"]
+        },
+        "avatarDataUrl": {
+          "type": "string",
+          "maxLength": 65536
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"

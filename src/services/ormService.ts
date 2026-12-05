@@ -27,10 +27,12 @@ import type {
   OrmEvaluationResult,
   OrmNotification,
   OrmSubmission,
+  PilotProfileUpdateInput,
   ThemePreference,
   UserRoleProfile,
 } from '../types/orm';
 import { evaluateOrmChecklist, getDefaultSelections, getTodayIsoDate } from '../utils/ormScoring';
+import { isValidAvatarDataUrl, isValidAvatarPreset } from '../utils/pilotProfile';
 import { isValidThemePreference, normalizeThemePreference } from '../utils/themePreference';
 
 export function generateSafeId(prefix: string): string {
@@ -53,6 +55,17 @@ function toIsoString(val: unknown): string {
 }
 
 function mapUserRoleDoc(data: DocumentData): UserRoleProfile {
+  const totalFlightHoursRaw = data.totalFlightHours;
+  const totalFlightHours =
+    typeof totalFlightHoursRaw === 'number' && Number.isFinite(totalFlightHoursRaw)
+      ? totalFlightHoursRaw
+      : undefined;
+  const avatarPreset = isValidAvatarPreset(data.avatarPreset) ? data.avatarPreset : 'initials';
+  const avatarDataUrl =
+    typeof data.avatarDataUrl === 'string' && isValidAvatarDataUrl(data.avatarDataUrl)
+      ? data.avatarDataUrl
+      : '';
+
   return {
     uid: String(data.uid ?? ''),
     displayName: String(data.displayName ?? ''),
@@ -60,6 +73,15 @@ function mapUserRoleDoc(data: DocumentData): UserRoleProfile {
     commandRole: (data.commandRole ?? 'Pilot') as CommandRole,
     status: (data.status ?? 'Pending') as AccountStatus,
     isAdmin: Boolean(data.isAdmin),
+    rank: typeof data.rank === 'string' ? data.rank : undefined,
+    callsign: typeof data.callsign === 'string' ? data.callsign : undefined,
+    squadronUnit: typeof data.squadronUnit === 'string' ? data.squadronUnit : undefined,
+    aircraftQualification:
+      typeof data.aircraftQualification === 'string' ? data.aircraftQualification : undefined,
+    totalFlightHours,
+    bio: typeof data.bio === 'string' ? data.bio : undefined,
+    avatarPreset,
+    avatarDataUrl,
     createdAt: toIsoString(data.createdAt),
     updatedAt: toIsoString(data.updatedAt),
   };
@@ -271,6 +293,38 @@ export async function registerUserAccount(params: {
     createdAt: nowIso,
     updatedAt: nowIso,
   };
+}
+
+export async function updateOwnPilotProfileInFirestore(
+  uid: string,
+  updates: PilotProfileUpdateInput
+): Promise<void> {
+  const path = `userRoles/${uid}`;
+  const payload: Record<string, unknown> = {
+    displayName: updates.displayName.trim().slice(0, 100),
+    rank: updates.rank.trim().slice(0, 40),
+    callsign: updates.callsign.trim().slice(0, 40),
+    rankCallsign: updates.rankCallsign.trim().slice(0, 60),
+    squadronUnit: updates.squadronUnit.trim().slice(0, 80),
+    aircraftQualification: updates.aircraftQualification.trim().slice(0, 80),
+    bio: updates.bio.trim().slice(0, 300),
+    avatarPreset: isValidAvatarPreset(updates.avatarPreset) ? updates.avatarPreset : 'initials',
+    avatarDataUrl: isValidAvatarDataUrl(updates.avatarDataUrl) ? updates.avatarDataUrl : '',
+    updatedAt: serverTimestamp(),
+  };
+
+  if (
+    typeof updates.totalFlightHours === 'number' &&
+    Number.isFinite(updates.totalFlightHours)
+  ) {
+    payload.totalFlightHours = Math.min(50000, Math.max(0, updates.totalFlightHours));
+  }
+
+  try {
+    await updateDoc(doc(db, 'userRoles', uid), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
 }
 
 export function subscribeToOrmSubmissions(

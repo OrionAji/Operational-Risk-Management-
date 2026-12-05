@@ -273,3 +273,141 @@ test('Dirty Dozen #12: blocks unverified email admin spoof', () => {
   };
   assert.equal(isBootstrappedAdmin(spoofedAdmin), false);
 });
+
+const ALLOWED_AVATAR_PRESETS = new Set([
+  '',
+  'initials',
+  'wings-gold',
+  'flight-helmet',
+  'fighter-patch',
+  'airlift-407',
+  'radar-ops',
+  'night-nvg',
+]);
+
+function canOwnerUpdateOwnProfile(
+  auth: MockAuth | null,
+  docId: string,
+  existing: Record<string, unknown>,
+  incoming: Record<string, unknown>
+): boolean {
+  if (!auth || !auth.emailVerified) return false;
+  if (auth.uid !== docId) return false;
+  if (existing.status !== 'Verified') return false;
+  if (
+    incoming.uid !== existing.uid ||
+    incoming.createdAt !== existing.createdAt ||
+    incoming.commandRole !== existing.commandRole ||
+    incoming.status !== existing.status ||
+    incoming.isAdmin !== existing.isAdmin ||
+    incoming.updatedAt !== 'NOW'
+  ) {
+    return false;
+  }
+  const allowedKeys = new Set([
+    'uid',
+    'displayName',
+    'rankCallsign',
+    'commandRole',
+    'status',
+    'isAdmin',
+    'createdAt',
+    'updatedAt',
+    'rank',
+    'callsign',
+    'squadronUnit',
+    'aircraftQualification',
+    'totalFlightHours',
+    'bio',
+    'avatarPreset',
+    'avatarDataUrl',
+  ]);
+  if (Object.keys(incoming).some((k) => !allowedKeys.has(k))) return false;
+  if (
+    typeof incoming.avatarPreset === 'string' &&
+    !ALLOWED_AVATAR_PRESETS.has(incoming.avatarPreset)
+  ) {
+    return false;
+  }
+  if (typeof incoming.avatarDataUrl === 'string' && incoming.avatarDataUrl !== '') {
+    if (
+      incoming.avatarDataUrl.length > 65536 ||
+      !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(incoming.avatarDataUrl)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+test('Verified pilot can update safe profile fields and avatar but cannot escalate role or inject SVG', () => {
+  const pilotAuth: MockAuth = { uid: 'u_pilot', email: 'pilot@407.mil', emailVerified: true };
+  const existingProfile = {
+    uid: 'u_pilot',
+    displayName: '1Lt Brooks',
+    rankCallsign: '1Lt / HAWK 02',
+    commandRole: 'Pilot',
+    status: 'Verified',
+    isAdmin: false,
+    createdAt: 'T0',
+    updatedAt: 'T0',
+  };
+
+  assert.equal(
+    canOwnerUpdateOwnProfile(pilotAuth, 'u_pilot', existingProfile, {
+      ...existingProfile,
+      rank: 'Capt',
+      callsign: 'HAWK 02',
+      rankCallsign: 'Capt / HAWK 02',
+      squadronUnit: '407 ACTG',
+      aircraftQualification: 'C-130J IP',
+      totalFlightHours: 820,
+      avatarPreset: 'wings-gold',
+      avatarDataUrl: 'data:image/webp;base64,UklGRh4=',
+      updatedAt: 'NOW',
+    }),
+    true
+  );
+
+  // Blocks privilege escalation
+  assert.equal(
+    canOwnerUpdateOwnProfile(pilotAuth, 'u_pilot', existingProfile, {
+      ...existingProfile,
+      commandRole: 'Comd',
+      isAdmin: true,
+      updatedAt: 'NOW',
+    }),
+    false
+  );
+
+  // Blocks cross-user profile edits
+  assert.equal(
+    canOwnerUpdateOwnProfile(pilotAuth, 'u_other', existingProfile, {
+      ...existingProfile,
+      displayName: 'Tampered',
+      updatedAt: 'NOW',
+    }),
+    false
+  );
+
+  // Blocks SVG data URI XSS vector
+  assert.equal(
+    canOwnerUpdateOwnProfile(pilotAuth, 'u_pilot', existingProfile, {
+      ...existingProfile,
+      avatarDataUrl: 'data:image/svg+xml;base64,PHN2Zz4=',
+      updatedAt: 'NOW',
+    }),
+    false
+  );
+
+  // Blocks Pending user self-update
+  assert.equal(
+    canOwnerUpdateOwnProfile(
+      pilotAuth,
+      'u_pilot',
+      { ...existingProfile, status: 'Pending' },
+      { ...existingProfile, status: 'Pending', displayName: 'Edited', updatedAt: 'NOW' }
+    ),
+    false
+  );
+});

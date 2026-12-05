@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
@@ -62,6 +62,14 @@ export const OrmChecklistView: React.FC<OrmChecklistViewProps> = ({
   const [subView, setSubView] = useState<'form' | 'history'>('form');
   const [pilotName, setPilotName] = useState(user.displayName);
   const [rankCallsign, setRankCallsign] = useState(user.rankCallsign);
+
+  useEffect(() => {
+    setPilotName(user.displayName);
+  }, [user.displayName]);
+
+  useEffect(() => {
+    setRankCallsign(user.rankCallsign);
+  }, [user.rankCallsign]);
   const [sortieDate, setSortieDate] = useState(getTodayIsoDate());
   const [aircraftTail, setAircraftTail] = useState('');
   const [missionCallsign, setMissionCallsign] = useState('');

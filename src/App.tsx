@@ -19,6 +19,7 @@ import { NotificationsDrawer } from './components/NotificationsDrawer';
 import { OrmChecklistView } from './components/OrmChecklistView';
 import { OrmDetailModal } from './components/OrmDetailModal';
 import { PendingVerificationView } from './components/PendingVerificationView';
+import { PilotProfileView } from './components/PilotProfileView';
 import { TopNavBar, type ActiveTab } from './components/TopNavBar';
 import { getRiskBannerTextColor } from './components/RiskVisuals';
 import { auth, googleProvider } from './firebase/config';
@@ -39,6 +40,7 @@ import {
   subscribeToOwnUserRole,
   subscribeToUserPrivateInfo,
   triggerLocalPushNotification,
+  updateOwnPilotProfileInFirestore,
   updateUserRoleAsAdminInFirestore,
 } from './services/ormService';
 import type {
@@ -48,6 +50,7 @@ import type {
   OrmEvaluationResult,
   OrmNotification,
   OrmSubmission,
+  PilotProfileUpdateInput,
   ThemePreference,
   UserRoleProfile,
 } from './types/orm';
@@ -638,6 +641,32 @@ function AppShell() {
     });
   };
 
+  const handleUpdateOwnProfile = async (updates: PilotProfileUpdateInput) => {
+    if (!userProfile) return;
+    if (previewConfig.enabled) {
+      const nowIso = new Date().toISOString();
+      const updatedUser: UserRoleProfile = {
+        ...userProfile,
+        ...updates,
+        updatedAt: nowIso,
+      };
+      setUserProfile(updatedUser);
+      setAllUsers((prev) =>
+        prev.map((u) => (u.uid === userProfile.uid ? updatedUser : u))
+      );
+      return;
+    }
+
+    await updateOwnPilotProfileInFirestore(userProfile.uid, updates);
+    if (auth.currentUser && auth.currentUser.displayName !== updates.displayName) {
+      try {
+        await updateProfile(auth.currentUser, { displayName: updates.displayName });
+      } catch {
+        // Firestore profile is primary source of truth; ignore non-critical Auth profile sync failure
+      }
+    }
+  };
+
   const handleMarkNotificationRead = async (notif: OrmNotification) => {
     if (!userProfile) return;
     if (previewConfig.enabled) {
@@ -852,6 +881,15 @@ function AppShell() {
             isOnline={isOnline}
             onSubmitOrm={handleSubmitOrm}
             onSelectSubmission={(orm) => setSelectedOrmId(orm.id)}
+          />
+        )}
+
+        {activeTab === 'profile' && (
+          <PilotProfileView
+            user={userProfile}
+            email={firebaseUser?.email || userProfile.email || ''}
+            mySubmissions={mySubmissions}
+            onSaveProfile={handleUpdateOwnProfile}
           />
         )}
 
