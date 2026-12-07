@@ -299,9 +299,7 @@ export const OrmChecklistView: React.FC<OrmChecklistViewProps> = ({
             My Flight ORM
           </h1>
           <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
-            {ormType === 'operations'
-              ? 'Operations ORM (AC OPSS) · 16-item assessment · Det Comd / ACOO / ACC routing'
-              : 'Training ORM (407 ACTG) · 16-item assessment · CO / GOO / Comd routing'}
+            {ormType === 'operations' ? 'Operations ORM (AC OPSS)' : 'Training ORM (407 ACTG)'}
           </p>
         </div>
 
@@ -445,19 +443,9 @@ export const OrmChecklistView: React.FC<OrmChecklistViewProps> = ({
       ) : (
         <form onSubmit={(e) => void handleSubmit(e)} noValidate>
           {/* Training vs. Operations ORM Mode Toggle */}
-          <div className="mb-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                ORM Form Type
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                {ormType === 'operations'
-                  ? 'AC OPSS Operations ORM — Sortie Type includes SOF/AR & AE/AI/CAS · MDA: Det Comd / ACOO / ACC'
-                  : '407 ACTG Training ORM — Standard training sortie matrix · MDA: CO / GOO / Comd'}
-              </p>
-            </div>
+          <div className="mb-6 flex items-center">
             <div
-              className="inline-flex items-center p-1 rounded-lg bg-slate-200/80 dark:bg-slate-800/90 self-start sm:self-auto shrink-0"
+              className="inline-flex items-center p-1 rounded-lg bg-slate-200/80 dark:bg-slate-800/90 shrink-0"
               role="radiogroup"
               aria-label="Select ORM type"
             >
