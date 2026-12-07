@@ -16,8 +16,8 @@ interface AdminPanelViewProps {
   ) => Promise<void>;
 }
 
-const COMMAND_ROLES: CommandRole[] = ['Pilot', 'CO', 'GOO', 'Comd'];
-const OPS_ROLES: OpsCommandRole[] = ['Pilot', 'Det Comd', 'ACOO', 'ACC'];
+const COMMAND_ROLES: CommandRole[] = ['Pilot', 'CO', 'GOO', 'Comd', 'N/A'];
+const OPS_ROLES: OpsCommandRole[] = ['Pilot', 'Det Comd', 'ACOO', 'ACC', 'N/A'];
 
 export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   currentUser,

@@ -597,7 +597,7 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                       </div>
                     </div>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400 -mt-1">
-                      Dual responsibilities supported (e.g., Comd for Training + ACC for Operations).
+                      Dual responsibilities supported (e.g., Comd + ACC). Select Not Applicable (N/A) if a category does not apply.
                     </p>
 
                     <div>
@@ -906,7 +906,7 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                   </div>
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Dual responsibilities supported (e.g., Comd + ACC). You can also update your roles anytime on your Profile page.
+                  Dual responsibilities supported (e.g., Comd + ACC). Select Not Applicable (N/A) if a category does not apply.
                 </p>
               </div>
 

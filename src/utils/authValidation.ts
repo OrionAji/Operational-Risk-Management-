@@ -159,11 +159,11 @@ export function loadPendingRegistrationProfile(uid: string): PendingRegistration
         displayName: parsed.displayName.trim().slice(0, MAX_DISPLAY_NAME_LENGTH),
         rankCallsign: parsed.rankCallsign.trim().slice(0, MAX_RANK_CALLSIGN_LENGTH),
         commandRole:
-          parsed.commandRole && ['Pilot', 'CO', 'GOO', 'Comd'].includes(parsed.commandRole)
+          parsed.commandRole && ['N/A', 'Pilot', 'CO', 'GOO', 'Comd'].includes(parsed.commandRole)
             ? parsed.commandRole
             : 'Pilot',
         opsCommandRole:
-          parsed.opsCommandRole && ['Pilot', 'Det Comd', 'ACOO', 'ACC'].includes(parsed.opsCommandRole)
+          parsed.opsCommandRole && ['N/A', 'Pilot', 'Det Comd', 'ACOO', 'ACC'].includes(parsed.opsCommandRole)
             ? parsed.opsCommandRole
             : 'Pilot',
       };

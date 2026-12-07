@@ -68,6 +68,22 @@ test('validatePilotProfileInput validates required fields, roles, and bounds', (
   });
   assert.deepEqual(validErrors, []);
 
+  const validNaErrors = validatePilotProfileInput({
+    displayName: 'Capt Elena Vance',
+    rank: 'Capt',
+    callsign: 'ATLAS 41',
+    rankCallsign: 'Capt / ATLAS 41',
+    commandRole: 'N/A',
+    opsCommandRole: 'Pilot',
+    squadronUnit: 'AC OPSS',
+    aircraftQualification: 'C-130J',
+    totalFlightHours: 900,
+    bio: '',
+    avatarPreset: 'initials',
+    avatarDataUrl: '',
+  });
+  assert.deepEqual(validNaErrors, []);
+
   const invalidErrors = validatePilotProfileInput({
     displayName: '',
     rank: 'R'.repeat(45),

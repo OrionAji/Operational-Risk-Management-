@@ -79,7 +79,7 @@ function mapUserRoleDoc(data: DocumentData): UserRoleProfile {
   const opsCommandRoleRaw = data.opsCommandRole;
   const opsCommandRole: OpsCommandRole =
     typeof opsCommandRoleRaw === 'string' &&
-    ['Pilot', 'Det Comd', 'ACOO', 'ACC'].includes(opsCommandRoleRaw)
+    ['N/A', 'Pilot', 'Det Comd', 'ACOO', 'ACC'].includes(opsCommandRoleRaw)
       ? (opsCommandRoleRaw as OpsCommandRole)
       : data.isAdmin && data.commandRole === 'Comd'
         ? 'ACC'
@@ -281,12 +281,12 @@ export async function registerUserAccount(params: {
   const cleanTheme = normalizeThemePreference(params.themePreference);
   const resolvedCommandRole: CommandRole = isBootstrap
     ? 'Comd'
-    : params.commandRole && ['Pilot', 'CO', 'GOO', 'Comd'].includes(params.commandRole)
+    : params.commandRole && ['N/A', 'Pilot', 'CO', 'GOO', 'Comd'].includes(params.commandRole)
       ? params.commandRole
       : 'Pilot';
   const resolvedOpsRole: OpsCommandRole = isBootstrap
     ? 'ACC'
-    : params.opsCommandRole && ['Pilot', 'Det Comd', 'ACOO', 'ACC'].includes(params.opsCommandRole)
+    : params.opsCommandRole && ['N/A', 'Pilot', 'Det Comd', 'ACOO', 'ACC'].includes(params.opsCommandRole)
       ? params.opsCommandRole
       : 'Pilot';
 

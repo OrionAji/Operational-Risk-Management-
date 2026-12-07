@@ -661,7 +661,7 @@ export const PilotProfileView: React.FC<PilotProfileViewProps> = ({
 
             <div className="sm:col-span-2 rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="text-slate-500 dark:text-slate-400">
-                Dual responsibilities supported (e.g., Comd + ACC). Account status is managed by Unit Admin.
+                Dual responsibilities supported (e.g., Comd + ACC); select Not Applicable (N/A) if a category does not apply.
               </span>
               <span className="font-mono-data text-emerald-700 dark:text-emerald-400 font-semibold">
                 {user.status}

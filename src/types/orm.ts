@@ -1,10 +1,10 @@
 export type OrmType = 'training' | 'operations';
 
-export type CommandRole = 'Pilot' | 'CO' | 'GOO' | 'Comd';
+export type CommandRole = 'Pilot' | 'CO' | 'GOO' | 'Comd' | 'N/A';
 
-export type OpsCommandRole = 'Pilot' | 'Det Comd' | 'ACOO' | 'ACC';
+export type OpsCommandRole = 'Pilot' | 'Det Comd' | 'ACOO' | 'ACC' | 'N/A';
 
-export type MdaRole = CommandRole | OpsCommandRole;
+export type MdaRole = Exclude<CommandRole | OpsCommandRole, 'N/A'>;
 
 export type AccountStatus = 'Pending' | 'Verified' | 'Suspended';
 

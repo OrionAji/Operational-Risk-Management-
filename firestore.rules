@@ -89,8 +89,12 @@ service cloud.firestore {
         : (isBootstrappedAdmin() ? 'ACC' : 'Pilot');
     }
 
+    function normalizeActorRole(role) {
+      return role == 'N/A' ? 'Pilot' : role;
+    }
+
     function actorRoleForOrmType(ormType) {
-      return ormType == 'operations' ? actorOpsCommandRole() : actorCommandRole();
+      return normalizeActorRole(ormType == 'operations' ? actorOpsCommandRole() : actorCommandRole());
     }
 
     function getOrmType(data) {
@@ -132,8 +136,8 @@ service cloud.firestore {
         && isValidId(data.uid)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
         && data.rankCallsign is string && data.rankCallsign.size() >= 1 && data.rankCallsign.size() <= 60
-        && data.commandRole is string && data.commandRole in ['Pilot', 'CO', 'GOO', 'Comd']
-        && (!('opsCommandRole' in data) || (data.opsCommandRole is string && data.opsCommandRole in ['Pilot', 'Det Comd', 'ACOO', 'ACC']))
+        && data.commandRole is string && data.commandRole in ['N/A', 'Pilot', 'CO', 'GOO', 'Comd']
+        && (!('opsCommandRole' in data) || (data.opsCommandRole is string && data.opsCommandRole in ['N/A', 'Pilot', 'Det Comd', 'ACOO', 'ACC']))
         && data.status in ['Pending', 'Verified', 'Suspended']
         && data.isAdmin is bool
         && data.createdAt is timestamp

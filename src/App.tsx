@@ -253,6 +253,7 @@ function AppShell() {
         if (
           (n.recipientRole === 'CO' || n.recipientRole === 'GOO' || n.recipientRole === 'Comd') &&
           userProfile.commandRole !== 'Pilot' &&
+          userProfile.commandRole !== 'N/A' &&
           myTrainingRank >= ROLE_HIERARCHY[n.recipientRole]
         ) {
           return true;
@@ -260,6 +261,7 @@ function AppShell() {
         if (
           (n.recipientRole === 'Det Comd' || n.recipientRole === 'ACOO' || n.recipientRole === 'ACC') &&
           myOpsRole !== 'Pilot' &&
+          myOpsRole !== 'N/A' &&
           myOpsRank >= OPS_ROLE_HIERARCHY[n.recipientRole]
         ) {
           return true;

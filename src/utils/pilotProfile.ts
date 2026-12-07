@@ -172,11 +172,11 @@ export function validatePilotProfileInput(input: PilotProfileUpdateInput): strin
     errors.push('Enter a Rank or Callsign (combined max 60 characters).');
   }
 
-  if (!['Pilot', 'CO', 'GOO', 'Comd'].includes(input.commandRole)) {
+  if (!['N/A', 'Pilot', 'CO', 'GOO', 'Comd'].includes(input.commandRole)) {
     errors.push('Select a valid Training ORM role.');
   }
 
-  if (!['Pilot', 'Det Comd', 'ACOO', 'ACC'].includes(input.opsCommandRole)) {
+  if (!['N/A', 'Pilot', 'Det Comd', 'ACOO', 'ACC'].includes(input.opsCommandRole)) {
     errors.push('Select a valid Operations ORM role.');
   }
 

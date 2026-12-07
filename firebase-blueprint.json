@@ -23,11 +23,11 @@
         },
         "commandRole": {
           "type": "string",
-          "enum": ["Pilot", "CO", "GOO", "Comd"]
+          "enum": ["N/A", "Pilot", "CO", "GOO", "Comd"]
         },
         "opsCommandRole": {
           "type": "string",
-          "enum": ["Pilot", "Det Comd", "ACOO", "ACC"]
+          "enum": ["N/A", "Pilot", "Det Comd", "ACOO", "ACC"]
         },
         "status": {
           "type": "string",

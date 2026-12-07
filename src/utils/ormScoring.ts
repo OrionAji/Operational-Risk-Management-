@@ -15,10 +15,11 @@ import type {
   UserRoleProfile,
 } from '../types/orm';
 
-export const TRAINING_COMMAND_ROLES: CommandRole[] = ['Pilot', 'CO', 'GOO', 'Comd'];
-export const OPS_COMMAND_ROLES: OpsCommandRole[] = ['Pilot', 'Det Comd', 'ACOO', 'ACC'];
+export const TRAINING_COMMAND_ROLES: CommandRole[] = ['Pilot', 'CO', 'GOO', 'Comd', 'N/A'];
+export const OPS_COMMAND_ROLES: OpsCommandRole[] = ['Pilot', 'Det Comd', 'ACOO', 'ACC', 'N/A'];
 
 export const ROLE_HIERARCHY: Record<CommandRole, number> = {
+  'N/A': 0,
   Pilot: 0,
   CO: 1,
   GOO: 2,
@@ -26,13 +27,15 @@ export const ROLE_HIERARCHY: Record<CommandRole, number> = {
 };
 
 export const OPS_ROLE_HIERARCHY: Record<OpsCommandRole, number> = {
+  'N/A': 0,
   Pilot: 0,
   'Det Comd': 1,
   ACOO: 2,
   ACC: 3,
 };
 
-export const ROLE_FULL_LABELS: Record<MdaRole, string> = {
+export const ROLE_FULL_LABELS: Record<MdaRole | 'N/A', string> = {
+  'N/A': 'Not Applicable (N/A)',
   Pilot: 'Pilot Flying',
   CO: 'CO (Commanding Officer)',
   GOO: 'GOO (Group Operations Officer)',
@@ -99,18 +102,21 @@ export const RISK_TIER_CONFIG: Record<RiskLevel, RiskTierMetadata> = {
 
 export function hasCommandAuthority(user: UserRoleProfile | null): boolean {
   if (!user) return false;
-  return (
-    user.isAdmin ||
-    user.commandRole !== 'Pilot' ||
-    (user.opsCommandRole !== undefined && user.opsCommandRole !== 'Pilot')
-  );
+  const hasTrainingCommand = user.commandRole !== 'Pilot' && user.commandRole !== 'N/A';
+  const opsRole = user.opsCommandRole ?? 'Pilot';
+  const hasOpsCommand = opsRole !== 'Pilot' && opsRole !== 'N/A';
+  return user.isAdmin || hasTrainingCommand || hasOpsCommand;
 }
 
 export function getUserRoleForOrmType(
   user: Pick<UserRoleProfile, 'commandRole' | 'opsCommandRole'>,
   ormType: OrmType = 'training'
 ): MdaRole {
-  return ormType === 'operations' ? (user.opsCommandRole ?? 'Pilot') : user.commandRole;
+  if (ormType === 'operations') {
+    const opsRole = user.opsCommandRole ?? 'Pilot';
+    return opsRole === 'N/A' ? 'Pilot' : opsRole;
+  }
+  return user.commandRole === 'N/A' ? 'Pilot' : user.commandRole;
 }
 
 export function resolveEffectiveOrmType(

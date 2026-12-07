@@ -5,6 +5,8 @@ import {
   classifyRiskLevel,
   evaluateOrmChecklist,
   getDefaultSelections,
+  getUserRoleForOrmType,
+  hasCommandAuthority,
   resolveRequiredMda,
   RISK_TIER_CONFIG,
   validateOrmHeaderAndMitigation,
@@ -322,6 +324,45 @@ test('Operations ORM MDA routing and dual-role officers (e.g. Comd + ACC) operat
       pilotId: 'uid_dual',
       requiredMdaRole: 'ACC',
       status: 'PENDING ACC SIGN-OFF',
+    }).allowed,
+    true
+  );
+
+  // N/A role does not grant command authority and maps to Pilot for ORM submissions
+  const opsOnlyPilot: UserRoleProfile = {
+    ...detComdUser,
+    uid: 'uid_ops_only',
+    commandRole: 'N/A',
+    opsCommandRole: 'Pilot',
+  };
+  assert.equal(hasCommandAuthority(opsOnlyPilot), false);
+  assert.equal(getUserRoleForOrmType(opsOnlyPilot, 'training'), 'Pilot');
+  assert.equal(getUserRoleForOrmType(opsOnlyPilot, 'operations'), 'Pilot');
+
+  const opsOnlyDetComd: UserRoleProfile = {
+    ...detComdUser,
+    uid: 'uid_ops_det',
+    commandRole: 'N/A',
+    opsCommandRole: 'Det Comd',
+  };
+  assert.equal(hasCommandAuthority(opsOnlyDetComd), true);
+  assert.equal(getUserRoleForOrmType(opsOnlyDetComd, 'training'), 'Pilot');
+  assert.equal(getUserRoleForOrmType(opsOnlyDetComd, 'operations'), 'Det Comd');
+  assert.equal(
+    canUserApproveOrm(opsOnlyDetComd, {
+      ormType: 'training',
+      pilotId: 'uid_p1',
+      requiredMdaRole: 'CO',
+      status: 'PENDING CO SIGN-OFF',
+    }).allowed,
+    false
+  );
+  assert.equal(
+    canUserApproveOrm(opsOnlyDetComd, {
+      ormType: 'operations',
+      pilotId: 'uid_ops_det',
+      requiredMdaRole: 'Det Comd',
+      status: 'PENDING DET COMD SIGN-OFF',
     }).allowed,
     true
   );

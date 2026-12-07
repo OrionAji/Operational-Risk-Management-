@@ -6,9 +6,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-type CommandRole = 'Pilot' | 'CO' | 'GOO' | 'Comd';
-type OpsCommandRole = 'Pilot' | 'Det Comd' | 'ACOO' | 'ACC';
-type MdaRole = CommandRole | OpsCommandRole;
+type CommandRole = 'N/A' | 'Pilot' | 'CO' | 'GOO' | 'Comd';
+type OpsCommandRole = 'N/A' | 'Pilot' | 'Det Comd' | 'ACOO' | 'ACC';
+type MdaRole = Exclude<CommandRole | OpsCommandRole, 'N/A'>;
 type OrmType = 'training' | 'operations';
 type AccountStatus = 'Pending' | 'Verified' | 'Suspended';
 
@@ -29,8 +29,8 @@ interface MockUserRole {
 }
 
 const BOOTSTRAP_ADMIN_EMAIL = 'ajigamaliel30@gmail.com';
-const TRAINING_ROLES = new Set<string>(['Pilot', 'CO', 'GOO', 'Comd']);
-const OPS_ROLES = new Set<string>(['Pilot', 'Det Comd', 'ACOO', 'ACC']);
+const TRAINING_ROLES = new Set<string>(['N/A', 'Pilot', 'CO', 'GOO', 'Comd']);
+const OPS_ROLES = new Set<string>(['N/A', 'Pilot', 'Det Comd', 'ACOO', 'ACC']);
 const MDA_RANK: Record<MdaRole, number> = {
   Pilot: 0,
   CO: 1,
@@ -90,8 +90,9 @@ function canCommandUpdateOrm(
 ): boolean {
   if (!auth || !auth.emailVerified || !actorRole || actorRole.status !== 'Verified') return false;
   const ormType: OrmType = existing.ormType === 'operations' ? 'operations' : 'training';
-  const branchRole: MdaRole =
+  const rawRole =
     ormType === 'operations' ? (actorRole.opsCommandRole ?? 'Pilot') : actorRole.commandRole;
+  const branchRole: MdaRole = rawRole === 'N/A' ? 'Pilot' : rawRole;
   if (branchRole === 'Pilot') return false;
   // Terminal state lock
   if (['CLEARED', 'APPROVED', 'REJECTED'].includes(String(existing.status))) return false;
@@ -127,6 +128,21 @@ test('Dirty Dozen #1 & #2: allows signup role selection while blocking self-veri
       rankCallsign: 'Maj / HORIZON',
       commandRole: 'CO',
       opsCommandRole: 'Det Comd',
+      status: 'Pending',
+      isAdmin: false,
+      createdAt: 'NOW',
+      updatedAt: 'NOW',
+    }),
+    true
+  );
+  // Allowed: selecting N/A for Training + Pilot for Operations during signup
+  assert.equal(
+    canCreateUserRole(newUser, 'u_new', {
+      uid: 'u_new',
+      displayName: 'Capt OpsOnly',
+      rankCallsign: 'Capt / OPS 01',
+      commandRole: 'N/A',
+      opsCommandRole: 'Pilot',
       status: 'Pending',
       isAdmin: false,
       createdAt: 'NOW',
