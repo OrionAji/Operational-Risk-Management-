@@ -9,7 +9,10 @@ import {
   RISK_TIER_CONFIG,
   validateOrmHeaderAndMitigation,
 } from './ormScoring';
-import { ORM_CHECKLIST_ITEMS } from '../data/ormChecklist';
+import {
+  ORM_CHECKLIST_ITEMS,
+  OPERATIONS_ORM_CHECKLIST_ITEMS,
+} from '../data/ormChecklist';
 import type { UserRoleProfile } from '../types/orm';
 
 test('checklist contains all 16 required ORM items across Sections A, B, and C', () => {
@@ -189,5 +192,137 @@ test('form validation enforces mandatory header fields and mitigation notes when
     validateOrmHeaderAndMitigation({ ...baseHeader, mitigationNotes: 'Briefed fatigue mitigations with crew.' }, 6)
       .length,
     0
+  );
+});
+
+test('Operations ORM (AC OPSS) checklist has 16 items with SOF/AR (2/3) and AE/AI/CAS (4-6)', () => {
+  assert.equal(OPERATIONS_ORM_CHECKLIST_ITEMS.length, 16);
+  const sortieItem = OPERATIONS_ORM_CHECKLIST_ITEMS.find((i) => i.id === 'sortie_type');
+  assert.ok(sortieItem);
+  assert.deepEqual(
+    sortieItem.options.map((o) => ({ id: o.id, points: o.points, variableScores: o.variableScores })),
+    [
+      { id: 'local', points: 0, variableScores: undefined },
+      { id: 'off_station', points: 1, variableScores: undefined },
+      { id: 'sof', points: 2, variableScores: undefined },
+      { id: 'ar', points: 3, variableScores: undefined },
+      { id: 'ae_ai_cas', points: 4, variableScores: [4, 5, 6] },
+    ]
+  );
+
+  const selections = getDefaultSelections('operations');
+  selections.sleep_cycle = { optionId: 'poorly_rested', points: 6 };
+  selections.sortie_type = { optionId: 'ae_ai_cas', points: 6 };
+  selections.airfield_type = { optionId: 'unfamiliar_night', points: 2 };
+  const result = evaluateOrmChecklist(selections, 'Pilot', 'operations');
+  assert.equal(result.ormType, 'operations');
+  assert.equal(result.totalScore, 14);
+  assert.equal(result.riskLevel, 'HIGH');
+  assert.equal(result.requiredMdaRole, 'ACOO');
+  assert.equal(result.initialStatus, 'PENDING ACOO SIGN-OFF');
+});
+
+test('Operations ORM MDA routing and dual-role officers (e.g. Comd + ACC) operate without conflict', () => {
+  // Operations score thresholds: <=5 Pilot, 6-12 Det Comd, 13-15 ACOO, 16+ ACC
+  assert.equal(resolveRequiredMda(5, 'Pilot', 'operations').requiredMdaRole, 'Pilot');
+  assert.equal(resolveRequiredMda(12, 'Det Comd', 'operations').requiredMdaRole, 'Det Comd');
+  assert.equal(resolveRequiredMda(13, 'Det Comd', 'operations').requiredMdaRole, 'ACOO');
+  assert.equal(resolveRequiredMda(15, 'ACOO', 'operations').requiredMdaRole, 'ACOO');
+  assert.equal(resolveRequiredMda(16, 'ACOO', 'operations').requiredMdaRole, 'ACC');
+  assert.equal(resolveRequiredMda(19, 'ACC', 'operations').requiredMdaRole, 'ACC');
+
+  const detComdUser: UserRoleProfile = {
+    uid: 'uid_det',
+    displayName: 'Maj Echo',
+    rankCallsign: 'Maj / ECHO 01',
+    commandRole: 'Pilot',
+    opsCommandRole: 'Det Comd',
+    status: 'Verified',
+    isAdmin: false,
+    createdAt: '',
+    updatedAt: '',
+  };
+  const acooUser: UserRoleProfile = {
+    ...detComdUser,
+    uid: 'uid_acoo',
+    displayName: 'LtCol Nova',
+    opsCommandRole: 'ACOO',
+  };
+  const dualComdAccUser: UserRoleProfile = {
+    ...detComdUser,
+    uid: 'uid_dual',
+    displayName: 'Col Iron',
+    commandRole: 'Comd',
+    opsCommandRole: 'ACC',
+    isAdmin: true,
+  };
+
+  // Det Comd can approve <= 12 Operations ORM (including own), NOT 13+ (ACOO) and NOT Training CO ORM
+  assert.equal(
+    canUserApproveOrm(detComdUser, {
+      ormType: 'operations',
+      pilotId: 'uid_det',
+      requiredMdaRole: 'Det Comd',
+      status: 'PENDING DET COMD SIGN-OFF',
+    }).allowed,
+    true
+  );
+  assert.equal(
+    canUserApproveOrm(detComdUser, {
+      ormType: 'operations',
+      pilotId: 'uid_det',
+      requiredMdaRole: 'ACOO',
+      status: 'PENDING ACOO SIGN-OFF',
+    }).allowed,
+    false
+  );
+  assert.equal(
+    canUserApproveOrm(detComdUser, {
+      ormType: 'training',
+      pilotId: 'uid_p1',
+      requiredMdaRole: 'CO',
+      status: 'PENDING CO SIGN-OFF',
+    }).allowed,
+    false
+  );
+
+  // ACOO can approve <= 15 Operations ORM (Det Comd & ACOO, including own), NOT 16+ (ACC)
+  assert.equal(
+    canUserApproveOrm(acooUser, {
+      ormType: 'operations',
+      pilotId: 'uid_acoo',
+      requiredMdaRole: 'ACOO',
+      status: 'PENDING ACOO SIGN-OFF',
+    }).allowed,
+    true
+  );
+  assert.equal(
+    canUserApproveOrm(acooUser, {
+      ormType: 'operations',
+      pilotId: 'uid_acoo',
+      requiredMdaRole: 'ACC',
+      status: 'PENDING ACC SIGN-OFF',
+    }).allowed,
+    false
+  );
+
+  // Dual-hatted officer (Comd + ACC) can approve BOTH Training (Comd) and Operations (ACC) ORMs including own
+  assert.equal(
+    canUserApproveOrm(dualComdAccUser, {
+      ormType: 'training',
+      pilotId: 'uid_dual',
+      requiredMdaRole: 'Comd',
+      status: 'PENDING COMD SIGN-OFF',
+    }).allowed,
+    true
+  );
+  assert.equal(
+    canUserApproveOrm(dualComdAccUser, {
+      ormType: 'operations',
+      pilotId: 'uid_dual',
+      requiredMdaRole: 'ACC',
+      status: 'PENDING ACC SIGN-OFF',
+    }).allowed,
+    true
   );
 });

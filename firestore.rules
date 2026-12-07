@@ -68,38 +68,53 @@ service cloud.firestore {
     function isCommandRole() {
       return isVerifiedUser() && (
         isBootstrappedAdmin() ||
-        (hasUserRoleDoc() && currentUserRoleData().commandRole in ['CO', 'GOO', 'Comd'])
+        (hasUserRoleDoc() && (
+          currentUserRoleData().commandRole in ['CO', 'GOO', 'Comd'] ||
+          ('opsCommandRole' in currentUserRoleData() && currentUserRoleData().opsCommandRole in ['Det Comd', 'ACOO', 'ACC'])
+        ))
       );
     }
 
-    function roleRank(role) {
-      return role == 'Comd' ? 3 : (role == 'GOO' ? 2 : (role == 'CO' ? 1 : 0));
+    function mdaRoleRank(role) {
+      return role in ['Comd', 'ACC'] ? 3 : (role in ['GOO', 'ACOO'] ? 2 : (role in ['CO', 'Det Comd'] ? 1 : 0));
     }
 
     function actorCommandRole() {
       return hasUserRoleDoc() ? currentUserRoleData().commandRole : (isBootstrappedAdmin() ? 'Comd' : 'Pilot');
     }
 
-    function actorCommandRank() {
-      return roleRank(actorCommandRole());
+    function actorOpsCommandRole() {
+      return hasUserRoleDoc() && 'opsCommandRole' in currentUserRoleData()
+        ? currentUserRoleData().opsCommandRole
+        : (isBootstrappedAdmin() ? 'ACC' : 'Pilot');
+    }
+
+    function actorRoleForOrmType(ormType) {
+      return ormType == 'operations' ? actorOpsCommandRole() : actorCommandRole();
+    }
+
+    function getOrmType(data) {
+      return 'ormType' in data ? data.ormType : 'training';
     }
 
     function expectedRiskLevel(score) {
       return score <= 5 ? 'LOW' : (score <= 12 ? 'MODERATE' : (score <= 15 ? 'HIGH' : 'SEVERE'));
     }
 
-    function expectedBaseMda(score) {
-      return score <= 5 ? 'Pilot' : (score <= 12 ? 'CO' : (score <= 15 ? 'GOO' : 'Comd'));
-    }
-
-    function expectedRequiredMda(score, pilotRole) {
-      return score <= 5 ? 'Pilot' : (score <= 12 ? 'CO' : (score <= 15 ? 'GOO' : 'Comd'));
+    function expectedBaseMdaForType(score, ormType) {
+      return score <= 5 ? 'Pilot'
+        : (score <= 12 ? (ormType == 'operations' ? 'Det Comd' : 'CO')
+          : (score <= 15 ? (ormType == 'operations' ? 'ACOO' : 'GOO')
+            : (ormType == 'operations' ? 'ACC' : 'Comd')));
     }
 
     function expectedInitialStatus(reqMda) {
       return reqMda == 'Pilot' ? 'CLEARED'
         : (reqMda == 'CO' ? 'PENDING CO SIGN-OFF'
-          : (reqMda == 'GOO' ? 'PENDING GOO SIGN-OFF' : 'PENDING COMD SIGN-OFF'));
+          : (reqMda == 'GOO' ? 'PENDING GOO SIGN-OFF'
+            : (reqMda == 'Comd' ? 'PENDING COMD SIGN-OFF'
+              : (reqMda == 'Det Comd' ? 'PENDING DET COMD SIGN-OFF'
+                : (reqMda == 'ACOO' ? 'PENDING ACOO SIGN-OFF' : 'PENDING ACC SIGN-OFF')))));
     }
 
     // =========================================================================
@@ -111,13 +126,14 @@ service cloud.firestore {
           'uid', 'displayName', 'rankCallsign', 'commandRole', 'status', 'isAdmin', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'uid', 'displayName', 'rankCallsign', 'commandRole', 'status', 'isAdmin', 'createdAt', 'updatedAt',
+          'uid', 'displayName', 'rankCallsign', 'commandRole', 'opsCommandRole', 'status', 'isAdmin', 'createdAt', 'updatedAt',
           'rank', 'callsign', 'squadronUnit', 'aircraftQualification', 'totalFlightHours', 'bio', 'avatarPreset', 'avatarDataUrl'
         ])
         && isValidId(data.uid)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
         && data.rankCallsign is string && data.rankCallsign.size() >= 1 && data.rankCallsign.size() <= 60
-        && data.commandRole in ['Pilot', 'CO', 'GOO', 'Comd']
+        && data.commandRole is string && data.commandRole in ['Pilot', 'CO', 'GOO', 'Comd']
+        && (!('opsCommandRole' in data) || (data.opsCommandRole is string && data.opsCommandRole in ['Pilot', 'Det Comd', 'ACOO', 'ACC']))
         && data.status in ['Pending', 'Verified', 'Suspended']
         && data.isAdmin is bool
         && data.createdAt is timestamp
@@ -152,25 +168,26 @@ service cloud.firestore {
           'decisionByRole', 'commandRemarks', 'submittedAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'id', 'pilotId', 'pilotName', 'rankCallsign', 'pilotRole', 'sortieDate',
+          'id', 'ormType', 'pilotId', 'pilotName', 'rankCallsign', 'pilotRole', 'sortieDate',
           'aircraftTail', 'missionCallsign', 'itemizedBreakdown', 'totalScore',
           'riskLevel', 'baseMdaRole', 'requiredMdaRole', 'escalated', 'topRiskDrivers',
           'mitigationNotes', 'status', 'decisionByUid', 'decisionByName',
           'decisionByRole', 'commandRemarks', 'submittedAt', 'decidedAt', 'updatedAt'
         ])
         && isValidId(data.id)
+        && (!('ormType' in data) || (data.ormType is string && data.ormType in ['training', 'operations']))
         && isValidId(data.pilotId)
         && data.pilotName is string && data.pilotName.size() >= 1 && data.pilotName.size() <= 100
         && data.rankCallsign is string && data.rankCallsign.size() >= 1 && data.rankCallsign.size() <= 60
-        && data.pilotRole in ['Pilot', 'CO', 'GOO', 'Comd']
+        && data.pilotRole is string && data.pilotRole in ['Pilot', 'CO', 'GOO', 'Comd', 'Det Comd', 'ACOO', 'ACC']
         && data.sortieDate is string && data.sortieDate.size() == 10 && data.sortieDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
         && data.aircraftTail is string && data.aircraftTail.size() >= 1 && data.aircraftTail.size() <= 40
         && data.missionCallsign is string && data.missionCallsign.size() >= 1 && data.missionCallsign.size() <= 40
         && data.itemizedBreakdown is list && data.itemizedBreakdown.size() == 16 && data.itemizedBreakdown[0] is map
         && data.totalScore is number && data.totalScore >= 0 && data.totalScore <= 100
         && data.riskLevel in ['LOW', 'MODERATE', 'HIGH', 'SEVERE']
-        && data.baseMdaRole in ['Pilot', 'CO', 'GOO', 'Comd']
-        && data.requiredMdaRole in ['Pilot', 'CO', 'GOO', 'Comd']
+        && data.baseMdaRole is string && data.baseMdaRole in ['Pilot', 'CO', 'GOO', 'Comd', 'Det Comd', 'ACOO', 'ACC']
+        && data.requiredMdaRole is string && data.requiredMdaRole in ['Pilot', 'CO', 'GOO', 'Comd', 'Det Comd', 'ACOO', 'ACC']
         && data.escalated is bool
         && data.topRiskDrivers is list && data.topRiskDrivers.size() <= 5
         && (data.topRiskDrivers.size() == 0 || data.topRiskDrivers[0] is string)
@@ -178,7 +195,8 @@ service cloud.firestore {
         && (data.totalScore < 6 || data.mitigationNotes.size() >= 1)
         && data.status in [
           'CLEARED', 'PENDING CO SIGN-OFF', 'PENDING GOO SIGN-OFF',
-          'PENDING COMD SIGN-OFF', 'APPROVED', 'REJECTED'
+          'PENDING COMD SIGN-OFF', 'PENDING DET COMD SIGN-OFF',
+          'PENDING ACOO SIGN-OFF', 'PENDING ACC SIGN-OFF', 'APPROVED', 'REJECTED'
         ]
         && data.decisionByUid is string && data.decisionByUid.size() <= 128
         && data.decisionByName is string && data.decisionByName.size() <= 100
@@ -229,7 +247,7 @@ service cloud.firestore {
         && isValidId(data.ormId)
         && data.type in ['MDA_REVIEW_REQUIRED', 'ORM_DECISION']
         && data.recipientUid is string && data.recipientUid.size() >= 1 && data.recipientUid.size() <= 128
-        && data.recipientRole in ['Pilot', 'CO', 'GOO', 'Comd']
+        && data.recipientRole is string && data.recipientRole in ['Pilot', 'CO', 'GOO', 'Comd', 'Det Comd', 'ACOO', 'ACC']
         && isValidId(data.senderUid)
         && data.pilotName is string && data.pilotName.size() >= 1 && data.pilotName.size() <= 100
         && data.missionCallsign is string && data.missionCallsign.size() >= 1 && data.missionCallsign.size() <= 40
@@ -254,7 +272,7 @@ service cloud.firestore {
       );
       allow list: if isSignedIn() && (isAdmin() || isCommandRole());
 
-      // Self-registration locked strictly to Pending + Pilot + non-Admin (except bootstrapped admin)
+      // Self-registration locked strictly to Pending + non-Admin (except bootstrapped admin); allows selecting commandRole and optional opsCommandRole
       allow create: if isEmailVerified()
         && isValidId(userId)
         && isOwner(userId)
@@ -264,10 +282,10 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (isBootstrappedAdmin() && incoming().status == 'Verified' && incoming().isAdmin == true) ||
-          (incoming().status == 'Pending' && incoming().commandRole == 'Pilot' && incoming().isAdmin == false)
+          (incoming().status == 'Pending' && incoming().isAdmin == false)
         );
 
-      // Admins can update verification/roles/profile; Verified owners can update only their own pilot profile fields
+      // Admins can update verification/roles/profile; Verified owners can update their own pilot profile and roles (uid/createdAt/status/isAdmin remain strictly immutable)
       allow update: if (
         isEmailVerified()
         && isValidId(userId)
@@ -277,7 +295,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'displayName', 'rankCallsign', 'commandRole', 'status', 'isAdmin', 'updatedAt',
+          'displayName', 'rankCallsign', 'commandRole', 'opsCommandRole', 'status', 'isAdmin', 'updatedAt',
           'rank', 'callsign', 'squadronUnit', 'aircraftQualification', 'totalFlightHours', 'bio', 'avatarPreset', 'avatarDataUrl'
         ])
       ) || (
@@ -288,12 +306,11 @@ service cloud.firestore {
         && isValidUserRole(incoming())
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
-        && incoming().commandRole == existing().commandRole
         && incoming().status == existing().status
         && incoming().isAdmin == existing().isAdmin
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'displayName', 'rankCallsign', 'rank', 'callsign', 'squadronUnit',
+          'displayName', 'rankCallsign', 'commandRole', 'opsCommandRole', 'rank', 'callsign', 'squadronUnit',
           'aircraftQualification', 'totalFlightHours', 'bio', 'avatarPreset', 'avatarDataUrl', 'updatedAt'
         ])
       );
@@ -352,10 +369,10 @@ service cloud.firestore {
         && isVerifiedUser()
         && incoming().id == ormId
         && incoming().pilotId == request.auth.uid
-        && incoming().pilotRole == actorCommandRole()
+        && incoming().pilotRole == actorRoleForOrmType(getOrmType(incoming()))
         && incoming().riskLevel == expectedRiskLevel(incoming().totalScore)
-        && incoming().baseMdaRole == expectedBaseMda(incoming().totalScore)
-        && incoming().requiredMdaRole == expectedRequiredMda(incoming().totalScore, incoming().pilotRole)
+        && incoming().baseMdaRole == expectedBaseMdaForType(incoming().totalScore, getOrmType(incoming()))
+        && incoming().requiredMdaRole == expectedBaseMdaForType(incoming().totalScore, getOrmType(incoming()))
         && incoming().status == expectedInitialStatus(incoming().requiredMdaRole)
         && incoming().decisionByUid == ''
         && incoming().decisionByName == ''
@@ -365,7 +382,7 @@ service cloud.firestore {
         && incoming().submittedAt == request.time
         && incoming().updatedAt == request.time;
 
-      // Action-Based Update: Command Sign-Off (Terminal Lock + Rank-Threshold MDA Authority: CO <= 12, GOO <= 15, Comd all scores, including own missions)
+      // Action-Based Update: Command Sign-Off (Terminal Lock + Rank-Threshold MDA Authority per ORM Type)
       allow update: if isEmailVerified()
         && isValidId(ormId)
         && isValidOrmSubmission(incoming())
@@ -374,8 +391,12 @@ service cloud.firestore {
         && incoming().pilotId == existing().pilotId
         && incoming().submittedAt == existing().submittedAt
         && incoming().updatedAt == request.time
-        && existing().status in ['PENDING CO SIGN-OFF', 'PENDING GOO SIGN-OFF', 'PENDING COMD SIGN-OFF']
-        && actorCommandRank() >= roleRank(existing().requiredMdaRole)
+        && existing().status in [
+          'PENDING CO SIGN-OFF', 'PENDING GOO SIGN-OFF', 'PENDING COMD SIGN-OFF',
+          'PENDING DET COMD SIGN-OFF', 'PENDING ACOO SIGN-OFF', 'PENDING ACC SIGN-OFF'
+        ]
+        && actorRoleForOrmType(getOrmType(existing())) != 'Pilot'
+        && mdaRoleRank(actorRoleForOrmType(getOrmType(existing()))) >= mdaRoleRank(existing().requiredMdaRole)
         && incoming().status in ['APPROVED', 'REJECTED']
         && incoming().decisionByUid == request.auth.uid
         && incoming().decidedAt == request.time

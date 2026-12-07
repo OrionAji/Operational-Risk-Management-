@@ -1,5 +1,5 @@
-import { ORM_CHECKLIST_ITEMS } from '../data/ormChecklist';
-import type { OrmEvaluationResult, OrmSelectionMap } from '../types/orm';
+import { getOrmChecklistItems } from '../data/ormChecklist';
+import type { OrmEvaluationResult, OrmSelectionMap, OrmType } from '../types/orm';
 import { getDefaultSelections } from './ormScoring';
 
 export const MAX_ORM_SCAN_FILE_BYTES = 15 * 1024 * 1024;
@@ -67,18 +67,20 @@ export function validateUploadFileForGemini(file: {
   return { valid: true };
 }
 
-export function buildOrmChecklistPromptReference(): string {
-  return ORM_CHECKLIST_ITEMS.map((item) => {
-    const optionsList = item.options
-      .map((opt) => {
-        const scoreDesc = opt.variableScores
-          ? `variableScores=[${opt.variableScores.join(',')}] (default ${opt.points})`
-          : `points=${opt.points}`;
-        return `  - optionId="${opt.id}" | label="${opt.label}" | ${scoreDesc}`;
-      })
-      .join('\n');
-    return `${item.number}. itemId="${item.id}" | title="${item.title}"\n${optionsList}`;
-  }).join('\n');
+export function buildOrmChecklistPromptReference(ormType: OrmType = 'training'): string {
+  return getOrmChecklistItems(ormType)
+    .map((item) => {
+      const optionsList = item.options
+        .map((opt) => {
+          const scoreDesc = opt.variableScores
+            ? `variableScores=[${opt.variableScores.join(',')}] (default ${opt.points})`
+            : `points=${opt.points}`;
+          return `  - optionId="${opt.id}" | label="${opt.label}" | ${scoreDesc}`;
+        })
+        .join('\n');
+      return `${item.number}. itemId="${item.id}" | title="${item.title}"\n${optionsList}`;
+    })
+    .join('\n');
 }
 
 function findNearestVariableScore(allowed: number[], candidate: number): number {
@@ -96,9 +98,11 @@ function findNearestVariableScore(allowed: number[], candidate: number): number 
 
 export function normalizeScannedOrmPayload(
   raw: ScannedOrmPayload,
-  currentSelections?: OrmSelectionMap
+  currentSelections?: OrmSelectionMap,
+  ormType: OrmType = 'training'
 ): NormalizedOrmScanResult {
-  const base = currentSelections ?? getDefaultSelections();
+  const checklistItems = getOrmChecklistItems(ormType);
+  const base = currentSelections ?? getDefaultSelections(ormType);
   const selections: OrmSelectionMap = {};
   for (const [k, v] of Object.entries(base)) {
     selections[k] = { ...v };
@@ -108,7 +112,7 @@ export function normalizeScannedOrmPayload(
   const matchedIds = new Set<string>();
 
   for (const entry of raw.selections ?? []) {
-    const item = ORM_CHECKLIST_ITEMS.find((i) => i.id === entry.itemId);
+    const item = checklistItems.find((i) => i.id === entry.itemId);
     if (!item) {
       warnings.push(`Ignored unrecognized checklist item "${entry.itemId}".`);
       continue;
@@ -194,8 +198,13 @@ export function buildMitigationPrompt(input: {
   const dateText = input.sortieDate.trim() || 'Unspecified Date';
   const existingText = input.existingNotes.trim();
 
+  const formLabel =
+    input.evaluation.ormType === 'operations'
+      ? 'AC OPSS Operations ORM'
+      : '407 ACTG Training ORM';
+
   return [
-    `Draft actionable 407 ACTG pre-flight risk mitigations for the following sortie assessment:`,
+    `Draft actionable ${formLabel} pre-flight risk mitigations for the following sortie assessment:`,
     `Mission Callsign: ${callsignText} | Aircraft: ${tailText} | Sortie Date: ${dateText}`,
     `Total Score: ${input.evaluation.totalScore} pts | Risk Tier: ${input.evaluation.riskLevel} | Required MDA: ${input.evaluation.requiredMdaRole}`,
     `Section Scores: Human Factors (A)=${input.evaluation.sectionScores.A}, Mission (B)=${input.evaluation.sectionScores.B}, Environment (C)=${input.evaluation.sectionScores.C}`,

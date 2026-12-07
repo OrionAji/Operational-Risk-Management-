@@ -1,17 +1,23 @@
 import React, { useState } from 'react';
 import { ShieldCheck, UserCheck, UserX } from 'lucide-react';
-import type { AccountStatus, CommandRole, UserRoleProfile } from '../types/orm';
+import type { AccountStatus, CommandRole, OpsCommandRole, UserRoleProfile } from '../types/orm';
 
 interface AdminPanelViewProps {
   currentUser: UserRoleProfile;
   users: UserRoleProfile[];
   onUpdateUser: (
     target: UserRoleProfile,
-    updates: { status: AccountStatus; commandRole: CommandRole; isAdmin: boolean }
+    updates: {
+      status: AccountStatus;
+      commandRole: CommandRole;
+      opsCommandRole?: OpsCommandRole;
+      isAdmin: boolean;
+    }
   ) => Promise<void>;
 }
 
 const COMMAND_ROLES: CommandRole[] = ['Pilot', 'CO', 'GOO', 'Comd'];
+const OPS_ROLES: OpsCommandRole[] = ['Pilot', 'Det Comd', 'ACOO', 'ACC'];
 
 export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   currentUser,
@@ -26,7 +32,12 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
   const handleSave = async (
     target: UserRoleProfile,
-    updates: { status: AccountStatus; commandRole: CommandRole; isAdmin: boolean },
+    updates: {
+      status: AccountStatus;
+      commandRole: CommandRole;
+      opsCommandRole?: OpsCommandRole;
+      isAdmin: boolean;
+    },
     successLabel: string
   ) => {
     setBusyUid(target.uid);
@@ -96,7 +107,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     <span className="text-xs font-semibold text-[#B45309] dark:text-[#FBBF24]">· Pending</span>
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                    Registered {new Date(u.createdAt).toLocaleString()} · Locked from all ORM data
+                    Registered {new Date(u.createdAt).toLocaleString()} · Requested TRN:{' '}
+                    <strong className="text-slate-700 dark:text-slate-300">{u.commandRole}</strong> · OPS:{' '}
+                    <strong className="text-slate-700 dark:text-slate-300">{u.opsCommandRole ?? 'Pilot'}</strong>
                   </p>
                 </div>
 
@@ -107,8 +120,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     onClick={() =>
                       void handleSave(
                         u,
-                        { status: 'Verified', commandRole: 'Pilot', isAdmin: false },
-                        `Verified and activated ${u.displayName} as Flying Pilot.`
+                        {
+                          status: 'Verified',
+                          commandRole: u.commandRole,
+                          opsCommandRole: u.opsCommandRole ?? 'Pilot',
+                          isAdmin: false,
+                        },
+                        `Verified and activated ${u.displayName} (TRN: ${u.commandRole}, OPS: ${u.opsCommandRole ?? 'Pilot'}).`
                       )
                     }
                     className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2E7D32] text-white text-xs font-semibold hover:bg-[#1B5E20] disabled:opacity-60 transition-colors whitespace-nowrap"
@@ -154,7 +172,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 text-xs text-slate-600 dark:text-slate-300">
                 <th className="py-3 px-4 font-semibold">Pilot / Personnel</th>
                 <th className="py-3 px-4 font-semibold">Status</th>
-                <th className="py-3 px-4 font-semibold">Command Role</th>
+                <th className="py-3 px-4 font-semibold">Training Role</th>
+                <th className="py-3 px-4 font-semibold">Operations Role</th>
                 <th className="py-3 px-4 font-semibold">Admin Access</th>
                 <th className="py-3 px-4 font-semibold text-right">Account Control</th>
               </tr>
@@ -198,14 +217,45 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                             {
                               status: u.status,
                               commandRole: e.target.value as CommandRole,
+                              opsCommandRole: u.opsCommandRole ?? 'Pilot',
                               isAdmin: u.isAdmin,
                             },
-                            `Updated ${u.displayName}'s Command Role to ${e.target.value}.`
+                            `Updated ${u.displayName}'s Training Role to ${e.target.value}.`
                           )
                         }
                         className="min-h-[38px] rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-800 dark:text-slate-200 focus:border-[#0F172A] dark:focus:border-slate-400 focus:outline-none"
                       >
                         {COMMAND_ROLES.map((role) => (
+                          <option key={role} value={role}>
+                            {role}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+
+                    <td className="py-3.5 px-4">
+                      <label htmlFor={`ops-role-select-${u.uid}`} className="sr-only">
+                        Operations role for {u.displayName}
+                      </label>
+                      <select
+                        id={`ops-role-select-${u.uid}`}
+                        disabled={busyUid === u.uid}
+                        value={u.opsCommandRole ?? 'Pilot'}
+                        onChange={(e) =>
+                          void handleSave(
+                            u,
+                            {
+                              status: u.status,
+                              commandRole: u.commandRole,
+                              opsCommandRole: e.target.value as OpsCommandRole,
+                              isAdmin: u.isAdmin,
+                            },
+                            `Updated ${u.displayName}'s Operations Role to ${e.target.value}.`
+                          )
+                        }
+                        className="min-h-[38px] rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-800 dark:text-slate-200 focus:border-[#0F172A] dark:focus:border-slate-400 focus:outline-none"
+                      >
+                        {OPS_ROLES.map((role) => (
                           <option key={role} value={role}>
                             {role}
                           </option>

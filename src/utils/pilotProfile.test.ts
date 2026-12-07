@@ -51,12 +51,14 @@ test('isValidAvatarDataUrl accepts empty or safe raster data URLs and rejects SV
   );
 });
 
-test('validatePilotProfileInput validates required fields and bounds', () => {
+test('validatePilotProfileInput validates required fields, roles, and bounds', () => {
   const validErrors = validatePilotProfileInput({
     displayName: 'Capt Elena Vance',
     rank: 'Capt',
     callsign: 'ATLAS 41',
     rankCallsign: 'Capt / ATLAS 41',
+    commandRole: 'CO',
+    opsCommandRole: 'Det Comd',
     squadronUnit: '407 ACTG · Flight B',
     aircraftQualification: 'C-130J Aircraft Commander',
     totalFlightHours: 1450,
@@ -71,6 +73,8 @@ test('validatePilotProfileInput validates required fields and bounds', () => {
     rank: 'R'.repeat(45),
     callsign: 'C',
     rankCallsign: '',
+    commandRole: 'InvalidRole' as unknown as 'Pilot',
+    opsCommandRole: 'InvalidOps' as unknown as 'Pilot',
     squadronUnit: '407 ACTG',
     aircraftQualification: 'C-130J',
     totalFlightHours: -5,
@@ -78,5 +82,5 @@ test('validatePilotProfileInput validates required fields and bounds', () => {
     avatarPreset: 'wings-gold',
     avatarDataUrl: 'data:image/svg+xml;base64,PHN2Zz4=',
   });
-  assert.equal(invalidErrors.length, 6);
+  assert.equal(invalidErrors.length, 8);
 });

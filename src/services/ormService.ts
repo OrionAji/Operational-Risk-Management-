@@ -24,14 +24,24 @@ import type {
   AccountStatus,
   AuditLogEntry,
   CommandRole,
+  MdaRole,
+  OpsCommandRole,
   OrmEvaluationResult,
   OrmNotification,
   OrmSubmission,
+  OrmType,
   PilotProfileUpdateInput,
   ThemePreference,
   UserRoleProfile,
 } from '../types/orm';
-import { evaluateOrmChecklist, getDefaultSelections, getTodayIsoDate } from '../utils/ormScoring';
+import {
+  evaluateOrmChecklist,
+  getDefaultSelections,
+  getTodayIsoDate,
+  getUserRoleForOrmType,
+  hasCommandAuthority,
+  resolveEffectiveOrmType,
+} from '../utils/ormScoring';
 import { isValidAvatarDataUrl, isValidAvatarPreset } from '../utils/pilotProfile';
 import { isValidThemePreference, normalizeThemePreference } from '../utils/themePreference';
 
@@ -66,11 +76,21 @@ function mapUserRoleDoc(data: DocumentData): UserRoleProfile {
       ? data.avatarDataUrl
       : '';
 
+  const opsCommandRoleRaw = data.opsCommandRole;
+  const opsCommandRole: OpsCommandRole =
+    typeof opsCommandRoleRaw === 'string' &&
+    ['Pilot', 'Det Comd', 'ACOO', 'ACC'].includes(opsCommandRoleRaw)
+      ? (opsCommandRoleRaw as OpsCommandRole)
+      : data.isAdmin && data.commandRole === 'Comd'
+        ? 'ACC'
+        : 'Pilot';
+
   return {
     uid: String(data.uid ?? ''),
     displayName: String(data.displayName ?? ''),
     rankCallsign: String(data.rankCallsign ?? ''),
     commandRole: (data.commandRole ?? 'Pilot') as CommandRole,
+    opsCommandRole,
     status: (data.status ?? 'Pending') as AccountStatus,
     isAdmin: Boolean(data.isAdmin),
     rank: typeof data.rank === 'string' ? data.rank : undefined,
@@ -88,20 +108,29 @@ function mapUserRoleDoc(data: DocumentData): UserRoleProfile {
 }
 
 function mapOrmDoc(data: DocumentData, hasPendingWrites: boolean): OrmSubmission {
+  const requiredMdaRole = (data.requiredMdaRole ?? 'Pilot') as MdaRole;
+  const ormType: OrmType =
+    data.ormType === 'operations' || data.ormType === 'training'
+      ? data.ormType
+      : ['Det Comd', 'ACOO', 'ACC'].includes(requiredMdaRole)
+        ? 'operations'
+        : 'training';
+
   return {
     id: String(data.id ?? ''),
+    ormType,
     pilotId: String(data.pilotId ?? ''),
     pilotName: String(data.pilotName ?? ''),
     rankCallsign: String(data.rankCallsign ?? ''),
-    pilotRole: (data.pilotRole ?? 'Pilot') as CommandRole,
+    pilotRole: (data.pilotRole ?? 'Pilot') as MdaRole,
     sortieDate: String(data.sortieDate ?? ''),
     aircraftTail: String(data.aircraftTail ?? ''),
     missionCallsign: String(data.missionCallsign ?? ''),
     itemizedBreakdown: Array.isArray(data.itemizedBreakdown) ? data.itemizedBreakdown : [],
     totalScore: Number(data.totalScore ?? 0),
     riskLevel: data.riskLevel ?? 'LOW',
-    baseMdaRole: (data.baseMdaRole ?? 'Pilot') as CommandRole,
-    requiredMdaRole: (data.requiredMdaRole ?? 'Pilot') as CommandRole,
+    baseMdaRole: (data.baseMdaRole ?? 'Pilot') as MdaRole,
+    requiredMdaRole,
     escalated: Boolean(data.escalated),
     topRiskDrivers: Array.isArray(data.topRiskDrivers) ? data.topRiskDrivers : [],
     mitigationNotes: String(data.mitigationNotes ?? ''),
@@ -139,7 +168,7 @@ function mapNotificationDoc(data: DocumentData): OrmNotification {
     ormId: String(data.ormId ?? ''),
     type: data.type ?? 'MDA_REVIEW_REQUIRED',
     recipientUid: String(data.recipientUid ?? ''),
-    recipientRole: (data.recipientRole ?? 'CO') as CommandRole,
+    recipientRole: (data.recipientRole ?? 'CO') as MdaRole,
     senderUid: String(data.senderUid ?? ''),
     pilotName: String(data.pilotName ?? ''),
     missionCallsign: String(data.missionCallsign ?? ''),
@@ -241,6 +270,8 @@ export async function registerUserAccount(params: {
   email: string;
   displayName: string;
   rankCallsign: string;
+  commandRole?: CommandRole;
+  opsCommandRole?: OpsCommandRole;
   themePreference?: ThemePreference;
 }): Promise<UserRoleProfile> {
   const isBootstrap = params.email.toLowerCase() === BOOTSTRAP_ADMIN_EMAIL.toLowerCase();
@@ -248,6 +279,16 @@ export async function registerUserAccount(params: {
   const cleanRank = params.rankCallsign.trim().slice(0, 60);
   const cleanEmail = params.email.trim().slice(0, 160);
   const cleanTheme = normalizeThemePreference(params.themePreference);
+  const resolvedCommandRole: CommandRole = isBootstrap
+    ? 'Comd'
+    : params.commandRole && ['Pilot', 'CO', 'GOO', 'Comd'].includes(params.commandRole)
+      ? params.commandRole
+      : 'Pilot';
+  const resolvedOpsRole: OpsCommandRole = isBootstrap
+    ? 'ACC'
+    : params.opsCommandRole && ['Pilot', 'Det Comd', 'ACOO', 'ACC'].includes(params.opsCommandRole)
+      ? params.opsCommandRole
+      : 'Pilot';
 
   const rolePath = `userRoles/${params.uid}`;
   const privatePath = `users/${params.uid}/private/info`;
@@ -256,7 +297,8 @@ export async function registerUserAccount(params: {
     uid: params.uid,
     displayName: cleanName,
     rankCallsign: cleanRank,
-    commandRole: (isBootstrap ? 'Comd' : 'Pilot') as CommandRole,
+    commandRole: resolvedCommandRole,
+    opsCommandRole: resolvedOpsRole,
     status: (isBootstrap ? 'Verified' : 'Pending') as AccountStatus,
     isAdmin: isBootstrap,
     createdAt: serverTimestamp(),
@@ -285,7 +327,8 @@ export async function registerUserAccount(params: {
     uid: params.uid,
     displayName: cleanName,
     rankCallsign: cleanRank,
-    commandRole: isBootstrap ? 'Comd' : 'Pilot',
+    commandRole: resolvedCommandRole,
+    opsCommandRole: resolvedOpsRole,
     status: isBootstrap ? 'Verified' : 'Pending',
     isAdmin: isBootstrap,
     email: cleanEmail,
@@ -305,6 +348,12 @@ export async function updateOwnPilotProfileInFirestore(
     rank: updates.rank.trim().slice(0, 40),
     callsign: updates.callsign.trim().slice(0, 40),
     rankCallsign: updates.rankCallsign.trim().slice(0, 60),
+    commandRole: ['Pilot', 'CO', 'GOO', 'Comd'].includes(updates.commandRole)
+      ? updates.commandRole
+      : 'Pilot',
+    opsCommandRole: ['Pilot', 'Det Comd', 'ACOO', 'ACC'].includes(updates.opsCommandRole)
+      ? updates.opsCommandRole
+      : 'Pilot',
     squadronUnit: updates.squadronUnit.trim().slice(0, 80),
     aircraftQualification: updates.aircraftQualification.trim().slice(0, 80),
     bio: updates.bio.trim().slice(0, 300),
@@ -331,7 +380,7 @@ export function subscribeToOrmSubmissions(
   user: UserRoleProfile,
   onData: (items: OrmSubmission[]) => void
 ): () => void {
-  const isCommandOrAdmin = user.isAdmin || user.commandRole !== 'Pilot';
+  const isCommandOrAdmin = hasCommandAuthority(user);
   const path = 'ormSubmissions';
   const q = isCommandOrAdmin
     ? collection(db, path)
@@ -356,7 +405,7 @@ export function subscribeToAuditLogs(
   user: UserRoleProfile,
   onData: (items: AuditLogEntry[]) => void
 ): () => void {
-  const isCommandOrAdmin = user.isAdmin || user.commandRole !== 'Pilot';
+  const isCommandOrAdmin = hasCommandAuthority(user);
   const path = 'auditLogs';
   const q = isCommandOrAdmin
     ? collection(db, path)
@@ -380,7 +429,7 @@ export function subscribeToNotifications(
   user: UserRoleProfile,
   onData: (items: OrmNotification[]) => void
 ): () => void {
-  const isCommandOrAdmin = user.isAdmin || user.commandRole !== 'Pilot';
+  const isCommandOrAdmin = hasCommandAuthority(user);
   const path = 'notifications';
   const q = isCommandOrAdmin
     ? collection(db, path)
@@ -442,13 +491,16 @@ export async function createOrmSubmissionInFirestore(params: {
   const cleanCallsign = params.missionCallsign.trim().slice(0, 40);
   const cleanMitigation = params.mitigationNotes.trim().slice(0, 2000);
   const { evaluation } = params;
+  const ormType: OrmType = evaluation.ormType ?? 'training';
+  const pilotRoleForOrm = getUserRoleForOrmType(params.user, ormType);
 
   const ormDoc = {
     id: ormId,
+    ormType,
     pilotId: params.user.uid,
     pilotName: cleanPilotName,
     rankCallsign: cleanRank,
-    pilotRole: params.user.commandRole,
+    pilotRole: pilotRoleForOrm,
     sortieDate: params.sortieDate.trim(),
     aircraftTail: cleanTail,
     missionCallsign: cleanCallsign,
@@ -470,10 +522,11 @@ export async function createOrmSubmissionInFirestore(params: {
   };
 
   const auditAction = evaluation.totalScore <= 5 ? 'ORM_CLEARED_AUTO' : 'ORM_SUBMITTED';
+  const ormTypeTag = ormType === 'operations' ? '[OPS]' : '[TRN]';
   const auditSummary =
     evaluation.totalScore <= 5
-      ? `${cleanPilotName} (${cleanCallsign}) scored ${evaluation.totalScore} pts — LOW RISK auto-cleared.`
-      : `${cleanPilotName} (${cleanCallsign}) scored ${evaluation.totalScore} pts (${evaluation.riskMeta.label}) — routed to ${evaluation.requiredMdaRole}${evaluation.escalated ? ' (Escalated)' : ''}.`;
+      ? `${ormTypeTag} ${cleanPilotName} (${cleanCallsign}) scored ${evaluation.totalScore} pts — LOW RISK auto-cleared.`
+      : `${ormTypeTag} ${cleanPilotName} (${cleanCallsign}) scored ${evaluation.totalScore} pts (${evaluation.riskMeta.label}) — routed to ${evaluation.requiredMdaRole}.`;
 
   const auditDoc = {
     id: logId,
@@ -481,7 +534,7 @@ export async function createOrmSubmissionInFirestore(params: {
     action: auditAction,
     actorUid: params.user.uid,
     actorName: cleanPilotName,
-    actorRole: params.user.commandRole,
+    actorRole: pilotRoleForOrm,
     targetPilotId: params.user.uid,
     summary: auditSummary.slice(0, 300),
     score: evaluation.totalScore,
@@ -539,8 +592,10 @@ export async function decideOrmSubmissionInFirestore(params: {
   const notifId = generateSafeId('ntf');
   const cleanRemarks = params.commandRemarks.trim().slice(0, 2000);
 
+  const effectiveType = resolveEffectiveOrmType(params.orm);
+  const approverRole = getUserRoleForOrmType(params.approver, effectiveType);
   const action = params.decision === 'APPROVED' ? 'ORM_APPROVED' : 'ORM_REJECTED';
-  const summary = `${params.approver.commandRole} ${params.approver.displayName} ${
+  const summary = `${approverRole} ${params.approver.displayName} ${
     params.decision === 'APPROVED' ? 'APPROVED' : 'REJECTED / HELD'
   } ${params.orm.pilotName}'s mission ${params.orm.missionCallsign} (${params.orm.totalScore} pts).`;
 
@@ -550,7 +605,7 @@ export async function decideOrmSubmissionInFirestore(params: {
       status: params.decision,
       decisionByUid: params.approver.uid,
       decisionByName: params.approver.displayName.slice(0, 100),
-      decisionByRole: params.approver.commandRole,
+      decisionByRole: approverRole,
       commandRemarks: cleanRemarks,
       decidedAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -562,7 +617,7 @@ export async function decideOrmSubmissionInFirestore(params: {
       action,
       actorUid: params.approver.uid,
       actorName: params.approver.displayName.slice(0, 100),
-      actorRole: params.approver.commandRole,
+      actorRole: approverRole,
       targetPilotId: params.orm.pilotId,
       summary: summary.slice(0, 300),
       score: params.orm.totalScore,
@@ -584,10 +639,10 @@ export async function decideOrmSubmissionInFirestore(params: {
       topRiskDrivers: params.orm.topRiskDrivers.slice(0, 5),
       title: `Mission ${params.orm.missionCallsign} ${
         params.decision === 'APPROVED' ? 'APPROVED' : 'REJECTED / HELD'
-      } by ${params.approver.commandRole}`.slice(0, 140),
+      } by ${approverRole}`.slice(0, 140),
       body: (
         cleanRemarks ||
-        `${params.approver.displayName} (${params.approver.commandRole}) ${params.decision.toLowerCase()} your ${params.orm.totalScore}-pt ORM.`
+        `${params.approver.displayName} (${approverRole}) ${params.decision.toLowerCase()} your ${params.orm.totalScore}-pt ORM.`
       ).slice(0, 400),
       readBy: [],
       createdAt: serverTimestamp(),
@@ -605,6 +660,7 @@ export async function updateUserRoleAsAdminInFirestore(params: {
   updates: {
     status: AccountStatus;
     commandRole: CommandRole;
+    opsCommandRole?: OpsCommandRole;
     isAdmin: boolean;
   };
 }): Promise<void> {
@@ -616,7 +672,9 @@ export async function updateUserRoleAsAdminInFirestore(params: {
         ? 'USER_SUSPENDED'
         : 'USER_ROLE_UPDATED';
 
-  const summary = `Admin ${params.admin.displayName} set ${params.target.displayName} to ${params.updates.status} · Role: ${params.updates.commandRole}${params.updates.isAdmin ? ' (Admin)' : ''}.`;
+  const resolvedOpsRole: OpsCommandRole =
+    params.updates.opsCommandRole ?? params.target.opsCommandRole ?? 'Pilot';
+  const summary = `Admin ${params.admin.displayName} set ${params.target.displayName} to ${params.updates.status} · TRN: ${params.updates.commandRole} · OPS: ${resolvedOpsRole}${params.updates.isAdmin ? ' (Admin)' : ''}.`;
 
   try {
     const batch = writeBatch(db);
@@ -624,6 +682,7 @@ export async function updateUserRoleAsAdminInFirestore(params: {
       displayName: params.target.displayName,
       rankCallsign: params.target.rankCallsign,
       commandRole: params.updates.commandRole,
+      opsCommandRole: resolvedOpsRole,
       status: params.updates.status,
       isAdmin: params.updates.isAdmin,
       updatedAt: serverTimestamp(),

@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import type { ThemePreference, UserRoleProfile } from '../types/orm';
+import { hasCommandAuthority } from '../utils/ormScoring';
 import { PilotAvatar } from './PilotAvatar';
 import { PWAInstallButton } from './PWAInstallButton';
 import { ThemeToggleButton } from './ThemeToggleButton';
@@ -51,7 +52,7 @@ export const TopNavBar: React.FC<TopNavBarProps> = ({
 }) => {
   const [emblemFailed, setEmblemFailed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const hasCommandAccess = user.commandRole !== 'Pilot' || user.isAdmin;
+  const hasCommandAccess = hasCommandAuthority(user);
 
   useEffect(() => {
     if (!drawerOpen) return;

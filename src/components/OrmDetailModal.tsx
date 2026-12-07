@@ -2,7 +2,13 @@ import React, { useState } from 'react';
 import { CheckCircle2, XCircle, X, Lock, ShieldAlert, FileText, Printer } from 'lucide-react';
 import { ORM_SECTIONS } from '../data/ormChecklist';
 import type { OrmSubmission, UserRoleProfile } from '../types/orm';
-import { canUserApproveOrm, RISK_TIER_CONFIG, ROLE_FULL_LABELS } from '../utils/ormScoring';
+import {
+  canUserApproveOrm,
+  isPendingOrmStatus,
+  resolveEffectiveOrmType,
+  RISK_TIER_CONFIG,
+  ROLE_FULL_LABELS,
+} from '../utils/ormScoring';
 import { buildPrintableOrmFromSubmission, printOrmSheet } from '../utils/ormPrintSheet';
 import { getRiskBannerTextColor, OrmStatusText, RiskTierBadge, RiskTierIcon } from './RiskVisuals';
 
@@ -32,10 +38,8 @@ export const OrmDetailModal: React.FC<OrmDetailModalProps> = ({
   const riskMeta = RISK_TIER_CONFIG[orm.riskLevel];
   const bannerTextColor = getRiskBannerTextColor(orm.riskLevel);
   const approvalCheck = canUserApproveOrm(currentUser, orm);
-  const isPending =
-    orm.status === 'PENDING CO SIGN-OFF' ||
-    orm.status === 'PENDING GOO SIGN-OFF' ||
-    orm.status === 'PENDING COMD SIGN-OFF';
+  const isPending = isPendingOrmStatus(orm.status);
+  const effectiveOrmType = resolveEffectiveOrmType(orm);
 
   const handleAction = async (decision: 'APPROVED' | 'REJECTED') => {
     if (!onDecision) return;
@@ -79,6 +83,9 @@ export const OrmDetailModal: React.FC<OrmDetailModalProps> = ({
                 >
                   {orm.missionCallsign} · {orm.aircraftTail}
                 </h2>
+                <span className="px-2 py-0.5 rounded bg-black/20 text-[10px] font-bold uppercase tracking-wider">
+                  {effectiveOrmType === 'operations' ? 'Operations (AC OPSS)' : 'Training (407 ACTG)'}
+                </span>
                 <span className="font-mono-data text-sm font-bold opacity-95">
                   {orm.totalScore} PTS ({riskMeta.label})
                 </span>

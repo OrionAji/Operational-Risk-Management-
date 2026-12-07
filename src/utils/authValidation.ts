@@ -1,3 +1,5 @@
+import type { CommandRole, OpsCommandRole } from '../types/orm';
+
 export const MAX_DISPLAY_NAME_LENGTH = 100;
 export const MAX_RANK_CALLSIGN_LENGTH = 60;
 export const MAX_EMAIL_LENGTH = 160;
@@ -16,6 +18,8 @@ export interface EmailRegistrationInput {
 export interface PendingRegistrationProfile {
   displayName: string;
   rankCallsign: string;
+  commandRole?: CommandRole;
+  opsCommandRole?: OpsCommandRole;
 }
 
 export function normalizeEmail(email: string): string {
@@ -130,6 +134,8 @@ export function savePendingRegistrationProfile(
       JSON.stringify({
         displayName: profile.displayName.trim().slice(0, MAX_DISPLAY_NAME_LENGTH),
         rankCallsign: profile.rankCallsign.trim().slice(0, MAX_RANK_CALLSIGN_LENGTH),
+        commandRole: profile.commandRole ?? 'Pilot',
+        opsCommandRole: profile.opsCommandRole ?? 'Pilot',
       })
     );
   } catch {
@@ -152,6 +158,14 @@ export function loadPendingRegistrationProfile(uid: string): PendingRegistration
       return {
         displayName: parsed.displayName.trim().slice(0, MAX_DISPLAY_NAME_LENGTH),
         rankCallsign: parsed.rankCallsign.trim().slice(0, MAX_RANK_CALLSIGN_LENGTH),
+        commandRole:
+          parsed.commandRole && ['Pilot', 'CO', 'GOO', 'Comd'].includes(parsed.commandRole)
+            ? parsed.commandRole
+            : 'Pilot',
+        opsCommandRole:
+          parsed.opsCommandRole && ['Pilot', 'Det Comd', 'ACOO', 'ACC'].includes(parsed.opsCommandRole)
+            ? parsed.opsCommandRole
+            : 'Pilot',
       };
     }
     return null;

@@ -71,9 +71,15 @@ export const RiskScoreMeter: React.FC<{ score: number; level: RiskLevel }> = ({ 
 export const OrmStatusText: React.FC<{ status: OrmStatus }> = ({ status }) => {
   let colorClass = 'text-slate-700 dark:text-slate-300';
   if (status === 'CLEARED' || status === 'APPROVED') colorClass = 'text-[#2E7D32] dark:text-[#66BB6A]';
-  else if (status === 'PENDING CO SIGN-OFF') colorClass = 'text-[#B45309] dark:text-[#FBBF24]';
-  else if (status === 'PENDING GOO SIGN-OFF') colorClass = 'text-[#E65100] dark:text-[#FB923C]';
-  else if (status === 'PENDING COMD SIGN-OFF' || status === 'REJECTED')
+  else if (status === 'PENDING CO SIGN-OFF' || status === 'PENDING DET COMD SIGN-OFF')
+    colorClass = 'text-[#B45309] dark:text-[#FBBF24]';
+  else if (status === 'PENDING GOO SIGN-OFF' || status === 'PENDING ACOO SIGN-OFF')
+    colorClass = 'text-[#E65100] dark:text-[#FB923C]';
+  else if (
+    status === 'PENDING COMD SIGN-OFF' ||
+    status === 'PENDING ACC SIGN-OFF' ||
+    status === 'REJECTED'
+  )
     colorClass = 'text-[#C62828] dark:text-[#F87171]';
 
   return <span className={`font-semibold text-xs tracking-wide ${colorClass}`}>{status}</span>;

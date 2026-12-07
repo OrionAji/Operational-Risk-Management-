@@ -10,7 +10,9 @@ import type {
 import {
   canUserApproveOrm,
   getTodayIsoDate,
+  getUserRoleForOrmType,
   isPendingOrmStatus,
+  resolveEffectiveOrmType,
 } from '../utils/ormScoring';
 import { OrmStatusText, RiskTierBadge } from './RiskVisuals';
 import { RiskTrendChart } from './RiskTrendChart';
@@ -74,8 +76,10 @@ export const CommandQueueView: React.FC<CommandQueueViewProps> = ({
             Command Sign-Off Queue
           </h1>
           <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
-            Live 407 ACTG unit risk overview · Signed in as{' '}
-            <span className="font-semibold text-slate-900 dark:text-slate-100">{user.commandRole}</span>
+            Live unit risk overview · Signed in as{' '}
+            <span className="font-semibold text-slate-900 dark:text-slate-100">
+              TRN: {user.commandRole} · OPS: {user.opsCommandRole ?? 'Pilot'}
+            </span>
           </p>
         </div>
       </div>
@@ -224,6 +228,8 @@ export const CommandQueueView: React.FC<CommandQueueViewProps> = ({
             {filteredSubmissions.map((orm) => {
               const approvalCheck = canUserApproveOrm(user, orm);
               const isSelf = orm.pilotId === user.uid;
+              const effectiveOrmType = resolveEffectiveOrmType(orm);
+              const userRoleForOrm = getUserRoleForOrmType(user, effectiveOrmType);
               return (
                 <button
                   key={orm.id}
@@ -234,6 +240,15 @@ export const CommandQueueView: React.FC<CommandQueueViewProps> = ({
                   <div className="min-w-0 space-y-1.5">
                     <div className="flex items-center gap-2.5 flex-wrap">
                       <RiskTierBadge level={orm.riskLevel} score={orm.totalScore} compact />
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                          effectiveOrmType === 'operations'
+                            ? 'bg-indigo-100 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-300'
+                            : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        {effectiveOrmType === 'operations' ? 'Operations' : 'Training'}
+                      </span>
                       <span className="font-display text-xl font-bold text-slate-900 dark:text-slate-100">
                         {orm.missionCallsign}
                       </span>
@@ -260,7 +275,7 @@ export const CommandQueueView: React.FC<CommandQueueViewProps> = ({
                       <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#C62828] dark:text-[#F87171]">
                         <ShieldAlert className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>
-                          Your submission — Routed to {orm.requiredMdaRole} (exceeds {user.commandRole}{' '}
+                          Your submission — Routed to {orm.requiredMdaRole} (exceeds {userRoleForOrm}{' '}
                           authority threshold)
                         </span>
                       </div>
@@ -268,7 +283,7 @@ export const CommandQueueView: React.FC<CommandQueueViewProps> = ({
 
                     {isSelf && isPendingOrmStatus(orm.status) && approvalCheck.allowed && (
                       <div className="text-xs font-medium text-[#2E7D32] dark:text-emerald-400">
-                        Your submission · {user.commandRole} sign-off authorized
+                        Your submission · {userRoleForOrm} sign-off authorized
                       </div>
                     )}
                   </div>

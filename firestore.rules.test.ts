@@ -7,6 +7,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 type CommandRole = 'Pilot' | 'CO' | 'GOO' | 'Comd';
+type OpsCommandRole = 'Pilot' | 'Det Comd' | 'ACOO' | 'ACC';
+type MdaRole = CommandRole | OpsCommandRole;
+type OrmType = 'training' | 'operations';
 type AccountStatus = 'Pending' | 'Verified' | 'Suspended';
 
 interface MockAuth {
@@ -20,12 +23,23 @@ interface MockUserRole {
   displayName: string;
   rankCallsign: string;
   commandRole: CommandRole;
+  opsCommandRole?: OpsCommandRole;
   status: AccountStatus;
   isAdmin: boolean;
 }
 
 const BOOTSTRAP_ADMIN_EMAIL = 'ajigamaliel30@gmail.com';
-const ROLE_RANK: Record<CommandRole, number> = { Pilot: 0, CO: 1, GOO: 2, Comd: 3 };
+const TRAINING_ROLES = new Set<string>(['Pilot', 'CO', 'GOO', 'Comd']);
+const OPS_ROLES = new Set<string>(['Pilot', 'Det Comd', 'ACOO', 'ACC']);
+const MDA_RANK: Record<MdaRole, number> = {
+  Pilot: 0,
+  CO: 1,
+  'Det Comd': 1,
+  GOO: 2,
+  ACOO: 2,
+  Comd: 3,
+  ACC: 3,
+};
 
 function isBootstrappedAdmin(auth: MockAuth | null): boolean {
   return !!auth && auth.emailVerified === true && auth.email === BOOTSTRAP_ADMIN_EMAIL;
@@ -38,13 +52,16 @@ function canCreateUserRole(
 ): boolean {
   if (!auth || !auth.emailVerified) return false;
   if (docId !== auth.uid || payload.uid !== auth.uid) return false;
-  const allowed = ['uid', 'displayName', 'rankCallsign', 'commandRole', 'status', 'isAdmin', 'createdAt', 'updatedAt'];
+  const required = ['uid', 'displayName', 'rankCallsign', 'commandRole', 'status', 'isAdmin', 'createdAt', 'updatedAt'];
+  const allowed = [...required, 'opsCommandRole'];
   const keys = Object.keys(payload);
-  if (!allowed.every((k) => keys.includes(k)) || keys.some((k) => !allowed.includes(k))) return false;
+  if (!required.every((k) => keys.includes(k)) || keys.some((k) => !allowed.includes(k))) return false;
+  if (!TRAINING_ROLES.has(String(payload.commandRole))) return false;
+  if ('opsCommandRole' in payload && !OPS_ROLES.has(String(payload.opsCommandRole))) return false;
   if (isBootstrappedAdmin(auth)) {
     return payload.status === 'Verified' && payload.isAdmin === true;
   }
-  return payload.status === 'Pending' && payload.commandRole === 'Pilot' && payload.isAdmin === false;
+  return payload.status === 'Pending' && payload.isAdmin === false;
 }
 
 function canCreateOrm(
@@ -72,12 +89,15 @@ function canCommandUpdateOrm(
   incoming: Record<string, unknown>
 ): boolean {
   if (!auth || !auth.emailVerified || !actorRole || actorRole.status !== 'Verified') return false;
-  if (!['CO', 'GOO', 'Comd'].includes(actorRole.commandRole)) return false;
+  const ormType: OrmType = existing.ormType === 'operations' ? 'operations' : 'training';
+  const branchRole: MdaRole =
+    ormType === 'operations' ? (actorRole.opsCommandRole ?? 'Pilot') : actorRole.commandRole;
+  if (branchRole === 'Pilot') return false;
   // Terminal state lock
   if (['CLEARED', 'APPROVED', 'REJECTED'].includes(String(existing.status))) return false;
-  // Authority check (CO <= 12, GOO <= 15, Comd all scores, including own submissions within authority)
-  const reqRole = existing.requiredMdaRole as CommandRole;
-  if (ROLE_RANK[actorRole.commandRole] < ROLE_RANK[reqRole]) return false;
+  // Authority check (CO/Det Comd <= 12, GOO/ACOO <= 15, Comd/ACC all scores, including own submissions within authority)
+  const reqRole = existing.requiredMdaRole as MdaRole;
+  if (MDA_RANK[branchRole] < MDA_RANK[reqRole]) return false;
   // Strict affected keys allowlist
   const allowedUpdates = new Set([
     'status',
@@ -93,11 +113,28 @@ function canCommandUpdateOrm(
   }
   if (!['APPROVED', 'REJECTED'].includes(String(incoming.status))) return false;
   if (incoming.decisionByUid !== auth.uid) return false;
+  if (incoming.decisionByRole !== branchRole) return false;
   return true;
 }
 
-test('Dirty Dozen #1 & #2: blocks self-verification and self-role-escalation', () => {
+test('Dirty Dozen #1 & #2: allows signup role selection while blocking self-verification and self-admin escalation', () => {
   const newUser: MockAuth = { uid: 'u_new', email: 'pilot@407actg.mil', emailVerified: true };
+  // Allowed: selecting Training + Operations roles during signup while Pending & non-Admin
+  assert.equal(
+    canCreateUserRole(newUser, 'u_new', {
+      uid: 'u_new',
+      displayName: 'Maj Horizon',
+      rankCallsign: 'Maj / HORIZON',
+      commandRole: 'CO',
+      opsCommandRole: 'Det Comd',
+      status: 'Pending',
+      isAdmin: false,
+      createdAt: 'NOW',
+      updatedAt: 'NOW',
+    }),
+    true
+  );
+  // Blocked: self-verification
   assert.equal(
     canCreateUserRole(newUser, 'u_new', {
       uid: 'u_new',
@@ -111,6 +148,7 @@ test('Dirty Dozen #1 & #2: blocks self-verification and self-role-escalation', (
     }),
     false
   );
+  // Blocked: self-admin escalation
   assert.equal(
     canCreateUserRole(newUser, 'u_new', {
       uid: 'u_new',
@@ -335,18 +373,20 @@ function canOwnerUpdateOwnProfile(
   if (
     incoming.uid !== existing.uid ||
     incoming.createdAt !== existing.createdAt ||
-    incoming.commandRole !== existing.commandRole ||
     incoming.status !== existing.status ||
     incoming.isAdmin !== existing.isAdmin ||
     incoming.updatedAt !== 'NOW'
   ) {
     return false;
   }
+  if (!TRAINING_ROLES.has(String(incoming.commandRole))) return false;
+  if ('opsCommandRole' in incoming && !OPS_ROLES.has(String(incoming.opsCommandRole))) return false;
   const allowedKeys = new Set([
     'uid',
     'displayName',
     'rankCallsign',
     'commandRole',
+    'opsCommandRole',
     'status',
     'isAdmin',
     'createdAt',
@@ -378,13 +418,14 @@ function canOwnerUpdateOwnProfile(
   return true;
 }
 
-test('Verified pilot can update safe profile fields and avatar but cannot escalate role or inject SVG', () => {
+test('Verified pilot can update profile fields, Training/Ops roles, and avatar but cannot escalate isAdmin/status or inject SVG', () => {
   const pilotAuth: MockAuth = { uid: 'u_pilot', email: 'pilot@407.mil', emailVerified: true };
   const existingProfile = {
     uid: 'u_pilot',
     displayName: '1Lt Brooks',
     rankCallsign: '1Lt / HAWK 02',
     commandRole: 'Pilot',
+    opsCommandRole: 'Pilot',
     status: 'Verified',
     isAdmin: false,
     createdAt: 'T0',
@@ -397,6 +438,8 @@ test('Verified pilot can update safe profile fields and avatar but cannot escala
       rank: 'Capt',
       callsign: 'HAWK 02',
       rankCallsign: 'Capt / HAWK 02',
+      commandRole: 'CO',
+      opsCommandRole: 'Det Comd',
       squadronUnit: '407 ACTG',
       aircraftQualification: 'C-130J IP',
       totalFlightHours: 820,
@@ -407,7 +450,7 @@ test('Verified pilot can update safe profile fields and avatar but cannot escala
     true
   );
 
-  // Blocks privilege escalation
+  // Blocks isAdmin escalation
   assert.equal(
     canOwnerUpdateOwnProfile(pilotAuth, 'u_pilot', existingProfile, {
       ...existingProfile,
@@ -447,5 +490,98 @@ test('Verified pilot can update safe profile fields and avatar but cannot escala
       { ...existingProfile, status: 'Pending', displayName: 'Edited', updatedAt: 'NOW' }
     ),
     false
+  );
+});
+
+test('Operations ORM sign-off enforces Det Comd / ACOO / ACC authority and supports dual-hatted officers', () => {
+  const detAuth: MockAuth = { uid: 'u_det', email: 'det@407.mil', emailVerified: true };
+  const detRole: MockUserRole = {
+    uid: 'u_det',
+    displayName: 'Maj Echo',
+    rankCallsign: 'Maj / ECHO',
+    commandRole: 'Pilot',
+    opsCommandRole: 'Det Comd',
+    status: 'Verified',
+    isAdmin: false,
+  };
+  const dualAuth: MockAuth = { uid: 'u_dual', email: 'comd@407.mil', emailVerified: true };
+  const dualRole: MockUserRole = {
+    uid: 'u_dual',
+    displayName: 'Col Iron',
+    rankCallsign: 'Col / IRON 01',
+    commandRole: 'Comd',
+    opsCommandRole: 'ACC',
+    status: 'Verified',
+    isAdmin: true,
+  };
+
+  const opsDetPending = {
+    ormType: 'operations',
+    pilotId: 'u_det',
+    totalScore: 11,
+    requiredMdaRole: 'Det Comd',
+    status: 'PENDING DET COMD SIGN-OFF',
+    decisionByUid: '',
+    decisionByName: '',
+    decisionByRole: '',
+    commandRemarks: '',
+  };
+
+  // Det Comd can approve own <= 12 Operations ORM
+  assert.equal(
+    canCommandUpdateOrm(detAuth, detRole, opsDetPending, {
+      ...opsDetPending,
+      status: 'APPROVED',
+      decisionByUid: 'u_det',
+      decisionByName: 'Maj Echo',
+      decisionByRole: 'Det Comd',
+      commandRemarks: 'Det Comd approved.',
+      decidedAt: 'NOW',
+      updatedAt: 'NOW',
+    }),
+    true
+  );
+
+  // Det Comd CANNOT approve 13-15 ACOO Operations ORM
+  const opsAcooPending = {
+    ...opsDetPending,
+    totalScore: 14,
+    requiredMdaRole: 'ACOO',
+    status: 'PENDING ACOO SIGN-OFF',
+  };
+  assert.equal(
+    canCommandUpdateOrm(detAuth, detRole, opsAcooPending, {
+      ...opsAcooPending,
+      status: 'APPROVED',
+      decisionByUid: 'u_det',
+      decisionByName: 'Maj Echo',
+      decisionByRole: 'Det Comd',
+      commandRemarks: 'Attempting ACOO sign-off.',
+      decidedAt: 'NOW',
+      updatedAt: 'NOW',
+    }),
+    false
+  );
+
+  // Dual-hatted Comd + ACC can approve 16+ ACC Operations ORM as ACC
+  const opsAccPending = {
+    ...opsDetPending,
+    pilotId: 'u_dual',
+    totalScore: 18,
+    requiredMdaRole: 'ACC',
+    status: 'PENDING ACC SIGN-OFF',
+  };
+  assert.equal(
+    canCommandUpdateOrm(dualAuth, dualRole, opsAccPending, {
+      ...opsAccPending,
+      status: 'APPROVED',
+      decisionByUid: 'u_dual',
+      decisionByName: 'Col Iron',
+      decisionByRole: 'ACC',
+      commandRemarks: 'ACC risk acceptance verified.',
+      decidedAt: 'NOW',
+      updatedAt: 'NOW',
+    }),
+    true
   );
 });

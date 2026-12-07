@@ -18,7 +18,12 @@ import {
   validateEmailRegistrationInput,
   validateSignInInput,
 } from '../utils/authValidation';
-import type { ThemePreference } from '../types/orm';
+import type { CommandRole, OpsCommandRole, ThemePreference } from '../types/orm';
+import {
+  OPS_COMMAND_ROLES,
+  ROLE_FULL_LABELS,
+  TRAINING_COMMAND_ROLES,
+} from '../utils/ormScoring';
 import { PWAInstallButton } from './PWAInstallButton';
 import { ThemeToggleButton } from './ThemeToggleButton';
 
@@ -37,13 +42,20 @@ interface AuthPortalProps {
   onEmailRegister: (payload: {
     displayName: string;
     rankCallsign: string;
+    commandRole: CommandRole;
+    opsCommandRole: OpsCommandRole;
     email: string;
     password: string;
   }) => Promise<void>;
   onSendPasswordReset: (email: string) => Promise<boolean>;
   onCheckEmailVerification: () => Promise<void>;
   onResendVerificationEmail: () => Promise<void>;
-  onCompleteRegistration: (displayName: string, rankCallsign: string) => Promise<void>;
+  onCompleteRegistration: (
+    displayName: string,
+    rankCallsign: string,
+    commandRole: CommandRole,
+    opsCommandRole: OpsCommandRole
+  ) => Promise<void>;
   onSignOut: () => Promise<void>;
 }
 
@@ -81,6 +93,8 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
   // Email Sign-Up form state
   const [signUpName, setSignUpName] = useState('');
   const [signUpRank, setSignUpRank] = useState('');
+  const [signUpCommandRole, setSignUpCommandRole] = useState<CommandRole>('Pilot');
+  const [signUpOpsRole, setSignUpOpsRole] = useState<OpsCommandRole>('Pilot');
   const [signUpEmail, setSignUpEmail] = useState('');
   const [signUpPassword, setSignUpPassword] = useState('');
   const [signUpConfirmPassword, setSignUpConfirmPassword] = useState('');
@@ -89,6 +103,8 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
   // Post-Auth Profile Completion state (Google first-time or cross-device email verification)
   const [displayName, setDisplayName] = useState(authDisplayName || '');
   const [rankCallsign, setRankCallsign] = useState('');
+  const [regCommandRole, setRegCommandRole] = useState<CommandRole>('Pilot');
+  const [regOpsRole, setRegOpsRole] = useState<OpsCommandRole>('Pilot');
 
   const [formError, setFormError] = useState<string | null>(null);
   const [localInfo, setLocalInfo] = useState<string | null>(null);
@@ -141,6 +157,8 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
     await onEmailRegister({
       displayName: signUpName.trim(),
       rankCallsign: signUpRank.trim(),
+      commandRole: signUpCommandRole,
+      opsCommandRole: signUpOpsRole,
       email: signUpEmail.trim(),
       password: signUpPassword,
     });
@@ -176,7 +194,12 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
       setFormError('Enter your Rank and Callsign (for example: Capt / ATLAS 41).');
       return;
     }
-    await onCompleteRegistration(displayName.trim(), rankCallsign.trim());
+    await onCompleteRegistration(
+      displayName.trim(),
+      rankCallsign.trim(),
+      regCommandRole,
+      regOpsRole
+    );
   };
 
   const activeError = formError || error;
@@ -530,6 +553,53 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                       </div>
                     </div>
 
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label
+                          htmlFor="signup-training-role"
+                          className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                        >
+                          Training ORM Role
+                        </label>
+                        <select
+                          id="signup-training-role"
+                          value={signUpCommandRole}
+                          onChange={(e) => setSignUpCommandRole(e.target.value as CommandRole)}
+                          className="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-[#0F172A] dark:focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F172A]/15 dark:focus:ring-slate-400/20"
+                        >
+                          {TRAINING_COMMAND_ROLES.map((role) => (
+                            <option key={role} value={role}>
+                              {ROLE_FULL_LABELS[role]}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="signup-ops-role"
+                          className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1"
+                        >
+                          Operations ORM Role
+                        </label>
+                        <select
+                          id="signup-ops-role"
+                          value={signUpOpsRole}
+                          onChange={(e) => setSignUpOpsRole(e.target.value as OpsCommandRole)}
+                          className="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:border-[#0F172A] dark:focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F172A]/15 dark:focus:ring-slate-400/20"
+                        >
+                          {OPS_COMMAND_ROLES.map((role) => (
+                            <option key={role} value={role}>
+                              {ROLE_FULL_LABELS[role]}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 -mt-1">
+                      Dual responsibilities supported (e.g., Comd for Training + ACC for Operations).
+                    </p>
+
                     <div>
                       <label
                         htmlFor="signup-email"
@@ -791,6 +861,53 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
                     className="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-[#0F172A] dark:focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F172A]/15 dark:focus:ring-slate-400/20"
                   />
                 </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="reg-training-role"
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                    >
+                      Training ORM Role
+                    </label>
+                    <select
+                      id="reg-training-role"
+                      value={regCommandRole}
+                      onChange={(e) => setRegCommandRole(e.target.value as CommandRole)}
+                      className="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 focus:border-[#0F172A] dark:focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F172A]/15 dark:focus:ring-slate-400/20"
+                    >
+                      {TRAINING_COMMAND_ROLES.map((role) => (
+                        <option key={role} value={role}>
+                          {ROLE_FULL_LABELS[role]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="reg-ops-role"
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                    >
+                      Operations ORM Role
+                    </label>
+                    <select
+                      id="reg-ops-role"
+                      value={regOpsRole}
+                      onChange={(e) => setRegOpsRole(e.target.value as OpsCommandRole)}
+                      className="w-full min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 focus:border-[#0F172A] dark:focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0F172A]/15 dark:focus:ring-slate-400/20"
+                    >
+                      {OPS_COMMAND_ROLES.map((role) => (
+                        <option key={role} value={role}>
+                          {ROLE_FULL_LABELS[role]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Dual responsibilities supported (e.g., Comd + ACC). You can also update your roles anytime on your Profile page.
+                </p>
               </div>
 
               <button

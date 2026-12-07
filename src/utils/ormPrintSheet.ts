@@ -1,24 +1,26 @@
 import type {
-  CommandRole,
+  MdaRole,
   OrmBreakdownEntry,
   OrmEvaluationResult,
   OrmSectionId,
   OrmStatus,
   OrmSubmission,
+  OrmType,
   RiskLevel,
 } from '../types/orm';
 
 export interface PrintableOrmRecord {
+  ormType?: OrmType;
   pilotName: string;
   rankCallsign: string;
-  pilotRole: CommandRole;
+  pilotRole: MdaRole;
   sortieDate: string;
   aircraftTail: string;
   missionCallsign: string;
   itemizedBreakdown: OrmBreakdownEntry[];
   totalScore: number;
   riskLevel: RiskLevel;
-  requiredMdaRole: CommandRole;
+  requiredMdaRole: MdaRole;
   escalated: boolean;
   mitigationNotes: string;
   status: OrmStatus | 'DRAFT';
@@ -289,6 +291,9 @@ export function escapeHtml(value: string): string {
 
 export function buildPrintableOrmFromSubmission(orm: OrmSubmission): PrintableOrmRecord {
   return {
+    ormType:
+      orm.ormType ??
+      (['Det Comd', 'ACOO', 'ACC'].includes(orm.requiredMdaRole) ? 'operations' : 'training'),
     pilotName: orm.pilotName,
     rankCallsign: orm.rankCallsign,
     pilotRole: orm.pilotRole,
@@ -311,9 +316,10 @@ export function buildPrintableOrmFromSubmission(orm: OrmSubmission): PrintableOr
 }
 
 export function buildPrintableOrmFromDraft(input: {
+  ormType?: OrmType;
   pilotName: string;
   rankCallsign: string;
-  pilotRole: CommandRole;
+  pilotRole: MdaRole;
   sortieDate: string;
   aircraftTail: string;
   missionCallsign: string;
@@ -321,6 +327,7 @@ export function buildPrintableOrmFromDraft(input: {
   evaluation: OrmEvaluationResult;
 }): PrintableOrmRecord {
   return {
+    ormType: input.ormType ?? input.evaluation.ormType ?? 'training',
     pilotName: input.pilotName,
     rankCallsign: input.rankCallsign,
     pilotRole: input.pilotRole,
@@ -337,10 +344,55 @@ export function buildPrintableOrmFromDraft(input: {
   };
 }
 
+function getPaperSheetSections(ormType: OrmType): PaperSheetSectionSpec[] {
+  if (ormType !== 'operations') return PAPER_SHEET_SECTIONS;
+  return PAPER_SHEET_SECTIONS.map((sec) => {
+    if (sec.id !== 'B') return sec;
+    return {
+      ...sec,
+      headerBg: '#BFBDB8',
+      items: sec.items.map((item) => {
+        if (item.itemId !== 'sortie_type') return item;
+        return {
+          itemId: 'sortie_type',
+          label: 'Sortie Type',
+          rows: [
+            { label: 'Local', ptsDisplay: '0', matchChoiceIncludes: ['Local'] },
+            { label: 'Off Station', ptsDisplay: '1', matchChoiceIncludes: ['Off Station'] },
+            { label: 'SOF\\AR', ptsDisplay: '2\\3', matchChoiceIncludes: ['SOF', 'AR'] },
+            { label: 'AE/AI/CAS', ptsDisplay: '(4-6)', matchChoiceIncludes: ['AE / AI / CAS', 'AE/AI/CAS'] },
+          ],
+        };
+      }),
+    };
+  });
+}
+
+function getRiskMatrixRows(ormType: OrmType) {
+  if (ormType !== 'operations') return RISK_MATRIX_ROWS;
+  return RISK_MATRIX_ROWS.map((row) => ({
+    ...row,
+    mda:
+      row.level === 'LOW'
+        ? 'Pilot Flying'
+        : row.level === 'MODERATE'
+          ? 'Det Comd'
+          : row.level === 'HIGH'
+            ? 'ACOO'
+            : 'ACC',
+  }));
+}
+
 function isRowSelected(entry: OrmBreakdownEntry | undefined, row: PaperSheetOptionRow): boolean {
   if (!entry) return false;
-  const choice = entry.choiceLabel.toLowerCase();
-  return row.matchChoiceIncludes.some((token) => choice.includes(token.toLowerCase()));
+  const choice = entry.choiceLabel.trim().toLowerCase();
+  return row.matchChoiceIncludes.some((token) => {
+    const t = token.toLowerCase();
+    if (t === 'ar') {
+      return choice === 'ar';
+    }
+    return choice.includes(t);
+  });
 }
 
 function formatGradeCell(entry: OrmBreakdownEntry | undefined): string {
@@ -353,10 +405,24 @@ function formatGradeCell(entry: OrmBreakdownEntry | undefined): string {
       return `${entry.points} (Day)`;
     }
   }
+  if (entry.itemId === 'sortie_type') {
+    const lc = entry.choiceLabel.trim().toLowerCase();
+    if (lc === 'sof') return `${entry.points} (SOF)`;
+    if (lc === 'ar') return `${entry.points} (AR)`;
+  }
   return String(entry.points);
 }
 
 export function renderOrmPrintHtml(record: PrintableOrmRecord): string {
+  const effectiveOrmType: OrmType =
+    record.ormType ??
+    (['Det Comd', 'ACOO', 'ACC'].includes(record.requiredMdaRole) ? 'operations' : 'training');
+  const formBannerTitle =
+    effectiveOrmType === 'operations'
+      ? 'OPERATIONAL RISK MANAGEMENT - AC OPSS'
+      : 'OPERATIONAL RISK MANAGEMENT - 407 ACTG';
+  const docTitlePrefix = effectiveOrmType === 'operations' ? 'AC OPSS ORM' : '407 ACTG ORM';
+
   const breakdownMap = new Map<string, OrmBreakdownEntry>();
   for (const entry of record.itemizedBreakdown) {
     breakdownMap.set(entry.itemId, entry);
@@ -367,7 +433,7 @@ export function renderOrmPrintHtml(record: PrintableOrmRecord): string {
   const tailDisplay = record.aircraftTail.trim() || '—';
   const callsignDisplay = record.missionCallsign.trim() || '—';
 
-  const sectionRowsHtml = PAPER_SHEET_SECTIONS.map((section) => {
+  const sectionRowsHtml = getPaperSheetSections(effectiveOrmType).map((section) => {
     const headerRow =
       section.id === 'A'
         ? `<tr class="sec-head" style="background:${section.headerBg};">
@@ -412,7 +478,7 @@ export function renderOrmPrintHtml(record: PrintableOrmRecord): string {
     return headerRow + itemRows;
   }).join('');
 
-  const riskMatrixHtml = RISK_MATRIX_ROWS.map((row) => {
+  const riskMatrixHtml = getRiskMatrixRows(effectiveOrmType).map((row) => {
     const isActive = row.level === record.riskLevel;
     return `<tr class="${isActive ? 'risk-active' : ''}">
       <td class="risk-label" style="background:${row.bgHex};color:${row.textHex};">
@@ -430,7 +496,7 @@ export function renderOrmPrintHtml(record: PrintableOrmRecord): string {
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>407 ACTG ORM - ${escapeHtml(callsignDisplay)} (${escapeHtml(dateDisplay)})</title>
+  <title>${escapeHtml(docTitlePrefix)} - ${escapeHtml(callsignDisplay)} (${escapeHtml(dateDisplay)})</title>
   <style>
     @page {
       size: A4 portrait;
@@ -642,7 +708,7 @@ export function renderOrmPrintHtml(record: PrintableOrmRecord): string {
       </tr>
     </table>
 
-    <div class="title-banner">OPERATIONAL RISK MANAGEMENT - 407 ACTG</div>
+    <div class="title-banner">${escapeHtml(formBannerTitle)}</div>
 
     <table class="orm-table">
       ${sectionRowsHtml}

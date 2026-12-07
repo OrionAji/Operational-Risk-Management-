@@ -47,6 +47,7 @@ import type {
   AccountStatus,
   AuditLogEntry,
   CommandRole,
+  OpsCommandRole,
   OrmEvaluationResult,
   OrmNotification,
   OrmSubmission,
@@ -60,7 +61,15 @@ import {
   loadPendingRegistrationProfile,
   savePendingRegistrationProfile,
 } from './utils/authValidation';
-import { canUserApproveOrm, RISK_TIER_CONFIG, ROLE_HIERARCHY } from './utils/ormScoring';
+import {
+  canUserApproveOrm,
+  getUserRoleForOrmType,
+  hasCommandAuthority,
+  OPS_ROLE_HIERARCHY,
+  resolveEffectiveOrmType,
+  RISK_TIER_CONFIG,
+  ROLE_HIERARCHY,
+} from './utils/ormScoring';
 import {
   applyThemeToDocument,
   getNextThemePreference,
@@ -179,6 +188,8 @@ function AppShell() {
             email: firebaseUser.email || '',
             displayName: pending.displayName,
             rankCallsign: pending.rankCallsign,
+            commandRole: pending.commandRole,
+            opsCommandRole: pending.opsCommandRole,
             themePreference: loadCachedThemePreference(),
           })
             .then((created) => {
@@ -221,7 +232,7 @@ function AppShell() {
     unsubs.push(subscribeToAuditLogs(userProfile, setAuditLogs));
     unsubs.push(subscribeToNotifications(userProfile, setNotifications));
 
-    if (userProfile.isAdmin || userProfile.commandRole !== 'Pilot') {
+    if (hasCommandAuthority(userProfile)) {
       unsubs.push(subscribeToAllUserRoles(setAllUsers));
     }
 
@@ -230,19 +241,29 @@ function AppShell() {
     };
   }, [previewConfig.enabled, userProfile]);
 
-  // Filter notifications relevant to the current user (direct pilot updates or MDA role alerts)
+  // Filter notifications relevant to the current user (direct pilot updates or Training/Operations MDA role alerts)
   const relevantNotifications = useMemo(() => {
     if (!userProfile) return [];
-    const myRank = ROLE_HIERARCHY[userProfile.commandRole];
+    const myTrainingRank = ROLE_HIERARCHY[userProfile.commandRole];
+    const myOpsRole = userProfile.opsCommandRole ?? 'Pilot';
+    const myOpsRank = OPS_ROLE_HIERARCHY[myOpsRole];
     return notifications.filter((n) => {
       if (n.recipientUid === userProfile.uid) return true;
-      if (
-        n.type === 'MDA_REVIEW_REQUIRED' &&
-        n.senderUid !== userProfile.uid &&
-        userProfile.commandRole !== 'Pilot' &&
-        myRank >= ROLE_HIERARCHY[n.recipientRole]
-      ) {
-        return true;
+      if (n.type === 'MDA_REVIEW_REQUIRED' && n.senderUid !== userProfile.uid) {
+        if (
+          (n.recipientRole === 'CO' || n.recipientRole === 'GOO' || n.recipientRole === 'Comd') &&
+          userProfile.commandRole !== 'Pilot' &&
+          myTrainingRank >= ROLE_HIERARCHY[n.recipientRole]
+        ) {
+          return true;
+        }
+        if (
+          (n.recipientRole === 'Det Comd' || n.recipientRole === 'ACOO' || n.recipientRole === 'ACC') &&
+          myOpsRole !== 'Pilot' &&
+          myOpsRank >= OPS_ROLE_HIERARCHY[n.recipientRole]
+        ) {
+          return true;
+        }
       }
       return false;
     });
@@ -334,6 +355,8 @@ function AppShell() {
   const handleEmailRegister = async (payload: {
     displayName: string;
     rankCallsign: string;
+    commandRole: CommandRole;
+    opsCommandRole: OpsCommandRole;
     email: string;
     password: string;
   }) => {
@@ -344,6 +367,8 @@ function AppShell() {
       savePendingRegistrationProfile(cred.user.uid, {
         displayName: payload.displayName,
         rankCallsign: payload.rankCallsign,
+        commandRole: payload.commandRole,
+        opsCommandRole: payload.opsCommandRole,
       });
       await updateProfile(cred.user, { displayName: payload.displayName });
       await sendEmailVerification(cred.user);
@@ -421,7 +446,12 @@ function AppShell() {
     }
   };
 
-  const handleCompleteRegistration = async (displayName: string, rankCallsign: string) => {
+  const handleCompleteRegistration = async (
+    displayName: string,
+    rankCallsign: string,
+    commandRole: CommandRole,
+    opsCommandRole: OpsCommandRole
+  ) => {
     if (!firebaseUser) return;
     clearAuthMessages();
     setAuthLoading(true);
@@ -431,6 +461,8 @@ function AppShell() {
         email: firebaseUser.email || '',
         displayName,
         rankCallsign,
+        commandRole,
+        opsCommandRole,
         themePreference: theme,
       });
       clearPendingRegistrationProfile(firebaseUser.uid);
@@ -479,12 +511,14 @@ function AppShell() {
       const nowIso = new Date().toISOString();
       const ormId = generateSafeId('orm');
       const { evaluation } = payload;
+      const pilotRoleForOrm = getUserRoleForOrmType(userProfile, evaluation.ormType);
       const created: OrmSubmission = {
         id: ormId,
+        ormType: evaluation.ormType,
         pilotId: userProfile.uid,
         pilotName: payload.pilotName.trim(),
         rankCallsign: payload.rankCallsign.trim(),
-        pilotRole: userProfile.commandRole,
+        pilotRole: pilotRoleForOrm,
         sortieDate: payload.sortieDate,
         aircraftTail: payload.aircraftTail.trim(),
         missionCallsign: payload.missionCallsign.trim(),
@@ -512,7 +546,7 @@ function AppShell() {
           action: evaluation.totalScore <= 5 ? 'ORM_CLEARED_AUTO' : 'ORM_SUBMITTED',
           actorUid: userProfile.uid,
           actorName: created.pilotName,
-          actorRole: userProfile.commandRole,
+          actorRole: pilotRoleForOrm,
           targetPilotId: userProfile.uid,
           summary: `${created.pilotName} (${created.missionCallsign}) scored ${evaluation.totalScore} pts — ${evaluation.initialStatus}.`,
           score: evaluation.totalScore,
@@ -559,6 +593,7 @@ function AppShell() {
     if (!userProfile) return;
     if (previewConfig.enabled) {
       const nowIso = new Date().toISOString();
+      const approverRole = getUserRoleForOrmType(userProfile, resolveEffectiveOrmType(orm));
       setSubmissions((prev) =>
         prev.map((item) =>
           item.id === orm.id
@@ -567,7 +602,7 @@ function AppShell() {
                 status: decision,
                 decisionByUid: userProfile.uid,
                 decisionByName: userProfile.displayName,
-                decisionByRole: userProfile.commandRole,
+                decisionByRole: approverRole,
                 commandRemarks,
                 decidedAt: nowIso,
                 updatedAt: nowIso,
@@ -582,9 +617,9 @@ function AppShell() {
           action: decision === 'APPROVED' ? 'ORM_APPROVED' : 'ORM_REJECTED',
           actorUid: userProfile.uid,
           actorName: userProfile.displayName,
-          actorRole: userProfile.commandRole,
+          actorRole: approverRole,
           targetPilotId: orm.pilotId,
-          summary: `${userProfile.commandRole} ${userProfile.displayName} ${decision} ${orm.pilotName}'s mission ${orm.missionCallsign} (${orm.totalScore} pts).`,
+          summary: `${approverRole} ${userProfile.displayName} ${decision} ${orm.pilotName}'s mission ${orm.missionCallsign} (${orm.totalScore} pts).`,
           score: orm.totalScore,
           riskLevel: orm.riskLevel,
           timestamp: nowIso,
@@ -604,13 +639,23 @@ function AppShell() {
 
   const handleAdminUpdateUser = async (
     target: UserRoleProfile,
-    updates: { status: AccountStatus; commandRole: CommandRole; isAdmin: boolean }
+    updates: {
+      status: AccountStatus;
+      commandRole: CommandRole;
+      opsCommandRole?: OpsCommandRole;
+      isAdmin: boolean;
+    }
   ) => {
     if (!userProfile) return;
     if (previewConfig.enabled) {
       const nowIso = new Date().toISOString();
+      const nextOpsRole = updates.opsCommandRole ?? target.opsCommandRole ?? 'Pilot';
       setAllUsers((prev) =>
-        prev.map((u) => (u.uid === target.uid ? { ...u, ...updates, updatedAt: nowIso } : u))
+        prev.map((u) =>
+          u.uid === target.uid
+            ? { ...u, ...updates, opsCommandRole: nextOpsRole, updatedAt: nowIso }
+            : u
+        )
       );
       setAuditLogs((prev) => [
         {
@@ -624,7 +669,7 @@ function AppShell() {
           actorName: userProfile.displayName,
           actorRole: `${userProfile.commandRole} / Admin`,
           targetPilotId: target.uid,
-          summary: `Admin ${userProfile.displayName} set ${target.displayName} to ${updates.status} · Role: ${updates.commandRole}.`,
+          summary: `Admin ${userProfile.displayName} set ${target.displayName} to ${updates.status} · Training: ${updates.commandRole} · Ops: ${nextOpsRole}.`,
           score: 0,
           riskLevel: 'LOW',
           timestamp: nowIso,
@@ -814,7 +859,7 @@ function AppShell() {
     );
   }
 
-  const hasCommandAccess = userProfile.commandRole !== 'Pilot' || userProfile.isAdmin;
+  const hasCommandAccess = hasCommandAuthority(userProfile);
 
   return (
     <div className="min-h-screen bg-[#F4F5F7] dark:bg-[#0B1120] text-slate-900 dark:text-slate-100 flex flex-col transition-colors">

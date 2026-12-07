@@ -1,4 +1,10 @@
+export type OrmType = 'training' | 'operations';
+
 export type CommandRole = 'Pilot' | 'CO' | 'GOO' | 'Comd';
+
+export type OpsCommandRole = 'Pilot' | 'Det Comd' | 'ACOO' | 'ACC';
+
+export type MdaRole = CommandRole | OpsCommandRole;
 
 export type AccountStatus = 'Pending' | 'Verified' | 'Suspended';
 
@@ -20,6 +26,9 @@ export type OrmStatus =
   | 'PENDING CO SIGN-OFF'
   | 'PENDING GOO SIGN-OFF'
   | 'PENDING COMD SIGN-OFF'
+  | 'PENDING DET COMD SIGN-OFF'
+  | 'PENDING ACOO SIGN-OFF'
+  | 'PENDING ACC SIGN-OFF'
   | 'APPROVED'
   | 'REJECTED';
 
@@ -66,17 +75,18 @@ export interface RiskTierMetadata {
   textColorClass: string;
   borderColorClass: string;
   rangeLabel: string;
-  defaultMda: CommandRole;
+  defaultMda: MdaRole;
   mdaDisplayName: string;
   iconName: 'check' | 'caution' | 'alert' | 'hazard';
 }
 
 export interface OrmEvaluationResult {
+  ormType: OrmType;
   totalScore: number;
   riskLevel: RiskLevel;
   riskMeta: RiskTierMetadata;
-  baseMdaRole: CommandRole;
-  requiredMdaRole: CommandRole;
+  baseMdaRole: MdaRole;
+  requiredMdaRole: MdaRole;
   escalated: boolean;
   escalationReason: string | null;
   initialStatus: OrmStatus;
@@ -91,6 +101,7 @@ export interface UserRoleProfile {
   displayName: string;
   rankCallsign: string;
   commandRole: CommandRole;
+  opsCommandRole?: OpsCommandRole;
   status: AccountStatus;
   isAdmin: boolean;
   email?: string;
@@ -113,6 +124,8 @@ export interface PilotProfileUpdateInput {
   rank: string;
   callsign: string;
   rankCallsign: string;
+  commandRole: CommandRole;
+  opsCommandRole: OpsCommandRole;
   squadronUnit: string;
   aircraftQualification: string;
   totalFlightHours?: number;
@@ -123,18 +136,19 @@ export interface PilotProfileUpdateInput {
 
 export interface OrmSubmission {
   id: string;
+  ormType?: OrmType;
   pilotId: string;
   pilotName: string;
   rankCallsign: string;
-  pilotRole: CommandRole;
+  pilotRole: MdaRole;
   sortieDate: string;
   aircraftTail: string;
   missionCallsign: string;
   itemizedBreakdown: OrmBreakdownEntry[];
   totalScore: number;
   riskLevel: RiskLevel;
-  baseMdaRole: CommandRole;
-  requiredMdaRole: CommandRole;
+  baseMdaRole: MdaRole;
+  requiredMdaRole: MdaRole;
   escalated: boolean;
   topRiskDrivers: string[];
   mitigationNotes: string;
@@ -177,7 +191,7 @@ export interface OrmNotification {
   ormId: string;
   type: 'MDA_REVIEW_REQUIRED' | 'ORM_DECISION';
   recipientUid: string;
-  recipientRole: CommandRole;
+  recipientRole: MdaRole;
   senderUid: string;
   pilotName: string;
   missionCallsign: string;

@@ -90,3 +90,31 @@ test('buildPrintableOrmFromSubmission includes Command Sign-Off and escalation d
   assert.match(html, /Command Sign-Off &mdash; LtCol Mercer \(GOO\)/);
   assert.match(html, /Approved with 0500L brief\./);
 });
+
+test('renderOrmPrintHtml formats Operations ORM (AC OPSS) sheet with SOF/AR, AE/AI/CAS, and Det Comd/ACOO/ACC', () => {
+  const selections = getDefaultSelections('operations');
+  selections.sortie_type = { optionId: 'ae_ai_cas', points: 6 };
+  selections.sleep_cycle = { optionId: 'poorly_rested', points: 6 };
+  selections.personal_stress = { optionId: 'medium', points: 4 };
+  const evaluation = evaluateOrmChecklist(selections, 'Pilot', 'operations');
+
+  const record = buildPrintableOrmFromDraft({
+    pilotName: 'Capt Falcon',
+    rankCallsign: 'Capt / FALCON 01',
+    pilotRole: 'Pilot',
+    sortieDate: '2026-12-07',
+    aircraftTail: 'C-130J #4075',
+    missionCallsign: 'SPEAR 11',
+    mitigationNotes: 'Briefed CAS deconfliction and crew rest.',
+    evaluation,
+  });
+
+  const html = renderOrmPrintHtml(record);
+  assert.match(html, /OPERATIONAL RISK MANAGEMENT - AC OPSS/);
+  assert.match(html, /SOF\\AR/);
+  assert.match(html, /AE\/AI\/CAS/);
+  assert.match(html, /Det Comd/);
+  assert.match(html, /ACOO/);
+  assert.match(html, /ACC/);
+  assert.match(html, /SEVERE RISK\s*<span class="active-pill">ACTIVE<\/span>/);
+});

@@ -130,3 +130,28 @@ test('formatGeminiError returns actionable messages for offline, App Check, unen
   assert.match(formatGeminiError(new Error('429 RESOURCE_EXHAUSTED')), /rate limit|quota/i);
   assert.match(formatGeminiError(new Error('Something unexpected')), /Unable to complete Gemini AI request/);
 });
+
+test('Operations ORM (AC OPSS) prompt reference and scan normalization support SOF/AR and AE/AI/CAS', () => {
+  const ref = buildOrmChecklistPromptReference('operations');
+  assert.match(ref, /optionId="sof"/);
+  assert.match(ref, /optionId="ar"/);
+  assert.match(ref, /optionId="ae_ai_cas"/);
+  assert.match(ref, /variableScores=\[4,5,6\]/);
+
+  const scan = normalizeScannedOrmPayload(
+    {
+      pilotName: 'Maj Horizon',
+      selections: [
+        { itemId: 'sortie_type', optionId: 'ae_ai_cas', points: 5 },
+        { itemId: 'sleep_cycle', optionId: 'rested', points: 2 },
+      ],
+    },
+    undefined,
+    'operations'
+  );
+  assert.equal(scan.matchedCount, 2);
+  assert.equal(scan.selections.sortie_type.optionId, 'ae_ai_cas');
+  assert.equal(scan.selections.sortie_type.points, 5);
+  assert.equal(scan.selections.sleep_cycle.points, 2);
+  assert.equal(scan.warnings.length, 0);
+});

@@ -25,6 +25,10 @@
           "type": "string",
           "enum": ["Pilot", "CO", "GOO", "Comd"]
         },
+        "opsCommandRole": {
+          "type": "string",
+          "enum": ["Pilot", "Det Comd", "ACOO", "ACC"]
+        },
         "status": {
           "type": "string",
           "enum": ["Pending", "Verified", "Suspended"]
@@ -120,6 +124,10 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
+        "ormType": {
+          "type": "string",
+          "enum": ["training", "operations"]
+        },
         "pilotId": {
           "type": "string",
           "minLength": 1,
@@ -138,7 +146,7 @@
         },
         "pilotRole": {
           "type": "string",
-          "enum": ["Pilot", "CO", "GOO", "Comd"]
+          "enum": ["Pilot", "CO", "GOO", "Comd", "Det Comd", "ACOO", "ACC"]
         },
         "sortieDate": {
           "type": "string",
@@ -168,11 +176,11 @@
         },
         "baseMdaRole": {
           "type": "string",
-          "enum": ["Pilot", "CO", "GOO", "Comd"]
+          "enum": ["Pilot", "CO", "GOO", "Comd", "Det Comd", "ACOO", "ACC"]
         },
         "requiredMdaRole": {
           "type": "string",
-          "enum": ["Pilot", "CO", "GOO", "Comd"]
+          "enum": ["Pilot", "CO", "GOO", "Comd", "Det Comd", "ACOO", "ACC"]
         },
         "escalated": {
           "type": "boolean"
@@ -192,6 +200,9 @@
             "PENDING CO SIGN-OFF",
             "PENDING GOO SIGN-OFF",
             "PENDING COMD SIGN-OFF",
+            "PENDING DET COMD SIGN-OFF",
+            "PENDING ACOO SIGN-OFF",
+            "PENDING ACC SIGN-OFF",
             "APPROVED",
             "REJECTED"
           ]
@@ -261,6 +272,10 @@
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ormType": {
+          "type": "string",
+          "enum": ["training", "operations"]
         },
         "ormId": {
           "type": "string",
@@ -341,6 +356,10 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
+        "ormType": {
+          "type": "string",
+          "enum": ["training", "operations"]
+        },
         "ormId": {
           "type": "string",
           "minLength": 1,
@@ -357,7 +376,7 @@
         },
         "recipientRole": {
           "type": "string",
-          "enum": ["Pilot", "CO", "GOO", "Comd"]
+          "enum": ["Pilot", "CO", "GOO", "Comd", "Det Comd", "ACOO", "ACC"]
         },
         "senderUid": {
           "type": "string",

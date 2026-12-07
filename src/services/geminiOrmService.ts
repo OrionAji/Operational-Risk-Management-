@@ -1,6 +1,6 @@
 import { getGenerativeModel, Schema, type InlineDataPart } from 'firebase/ai';
 import { ai, GEMINI_MODEL_ID } from '../firebase/config';
-import type { OrmEvaluationResult, OrmSelectionMap } from '../types/orm';
+import type { OrmEvaluationResult, OrmSelectionMap, OrmType } from '../types/orm';
 import {
   buildMitigationPrompt,
   buildOrmChecklistPromptReference,
@@ -87,7 +87,8 @@ async function fileToInlineDataPart(file: File): Promise<InlineDataPart> {
 
 export async function scanPaperOrmSheet(
   file: File,
-  currentSelections?: OrmSelectionMap
+  currentSelections?: OrmSelectionMap,
+  ormType: OrmType = 'training'
 ): Promise<NormalizedOrmScanResult> {
   const validation = validateUploadFileForGemini(file);
   if (!validation.valid) {
@@ -96,16 +97,24 @@ export async function scanPaperOrmSheet(
 
   try {
     const inlinePart = await fileToInlineDataPart(file);
-    const checklistRef = buildOrmChecklistPromptReference();
+    const checklistRef = buildOrmChecklistPromptReference(ormType);
+    const sheetTitle =
+      ormType === 'operations'
+        ? 'OPERATIONAL RISK MANAGEMENT - AC OPSS'
+        : 'OPERATIONAL RISK MANAGEMENT - 407 ACTG';
+    const sortieHint =
+      ormType === 'operations'
+        ? 'For Sortie Type: map SOF\\AR ("2\\3") to optionId "sof" (2 pts) or "ar" (3 pts), and AE/AI/CAS ("4-6") to optionId "ae_ai_cas" with exact integer points 4, 5, or 6.'
+        : 'For variable-score rows (sleep_cycle "rested" 1-3, personal_stress "medium" 1-4, sortie_type "evaluation" 3-6), extract the exact integer marked in PTS/GRADE.';
 
     const prompt = [
-      'You are digitizing a paper "OPERATIONAL RISK MANAGEMENT - 407 ACTG" sheet from an image or PDF.',
+      `You are digitizing a paper "${sheetTitle}" sheet from an image or PDF.`,
       'Extract only header fields and checklist rows that have a visible checkmark, circle, highlight, X, or written point score in the PTS/GRADE columns.',
       'Do NOT guess unmarked rows; omit rows that have no clear selection or appear to be 0 baseline unless explicitly marked.',
       'For Airfield Type unfamiliar markings ("1\\2"), map Day to optionId "unfamiliar_day" (1 pt) and Night to optionId "unfamiliar_night" (2 pts); if unclear, mention it in confidenceNotes.',
-      'For variable-score rows (sleep_cycle "rested" 1-3, personal_stress "medium" 1-4, sortie_type "evaluation" 3-6), extract the exact integer marked in PTS/GRADE.',
+      sortieHint,
       '',
-      'Authoritative 407 ACTG Checklist Reference:',
+      `Authoritative ${sheetTitle} Checklist Reference:`,
       checklistRef,
     ].join('\n');
 
@@ -121,7 +130,7 @@ export async function scanPaperOrmSheet(
     const result = await model.generateContent([prompt, inlinePart]);
     const rawText = result.response.text();
     const parsed = JSON.parse(rawText) as ScannedOrmPayload;
-    return normalizeScannedOrmPayload(parsed, currentSelections);
+    return normalizeScannedOrmPayload(parsed, currentSelections, ormType);
   } catch (err) {
     if (err instanceof SyntaxError) {
       throw new Error('Gemini returned an unreadable scan payload. Try a clearer photo of the ORM sheet.');

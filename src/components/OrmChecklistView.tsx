@@ -12,19 +12,22 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { ORM_CHECKLIST_ITEMS, ORM_SECTIONS } from '../data/ormChecklist';
+import { getOrmChecklistItems, ORM_SECTIONS } from '../data/ormChecklist';
 import { draftRiskMitigations, scanPaperOrmSheet } from '../services/geminiOrmService';
 import { buildPrintableOrmFromDraft, printOrmSheet } from '../utils/ormPrintSheet';
 import type {
   OrmEvaluationResult,
   OrmSelectionMap,
   OrmSubmission,
+  OrmType,
   UserRoleProfile,
 } from '../types/orm';
 import {
   evaluateOrmChecklist,
   getDefaultSelections,
   getTodayIsoDate,
+  getUserRoleForOrmType,
+  resolveEffectiveOrmType,
   ROLE_FULL_LABELS,
   validateOrmHeaderAndMitigation,
 } from '../utils/ormScoring';
@@ -60,6 +63,7 @@ export const OrmChecklistView: React.FC<OrmChecklistViewProps> = ({
   onSelectSubmission,
 }) => {
   const [subView, setSubView] = useState<'form' | 'history'>('form');
+  const [ormType, setOrmType] = useState<OrmType>('training');
   const [pilotName, setPilotName] = useState(user.displayName);
   const [rankCallsign, setRankCallsign] = useState(user.rankCallsign);
 
@@ -96,10 +100,28 @@ export const OrmChecklistView: React.FC<OrmChecklistViewProps> = ({
     message: string;
   } | null>(null);
 
-  const evaluation = useMemo(
-    () => evaluateOrmChecklist(selections, user.commandRole),
-    [selections, user.commandRole]
+  const activeChecklistItems = useMemo(() => getOrmChecklistItems(ormType), [ormType]);
+  const activePilotRole = useMemo(
+    () => getUserRoleForOrmType(user, ormType),
+    [user, ormType]
   );
+
+  const evaluation = useMemo(
+    () => evaluateOrmChecklist(selections, activePilotRole, ormType),
+    [selections, activePilotRole, ormType]
+  );
+
+  const handleOrmTypeChange = (nextType: OrmType) => {
+    if (nextType === ormType) return;
+    setOrmType(nextType);
+    // Reset only sortie_type so the other 15 answers carry over smoothly
+    setSelections((prev) => ({
+      ...prev,
+      sortie_type: { optionId: 'local', points: 0 },
+    }));
+    setScanFeedback(null);
+    setMitigationAiStatus(null);
+  };
 
   const handleOptionSelect = (itemId: string, optionId: string, defaultPoints: number) => {
     setSelections((prev) => ({
@@ -116,7 +138,7 @@ export const OrmChecklistView: React.FC<OrmChecklistViewProps> = ({
   };
 
   const handleReset = () => {
-    setSelections(getDefaultSelections());
+    setSelections(getDefaultSelections(ormType));
     setAircraftTail('');
     setMissionCallsign('');
     setMitigationNotes('');
@@ -134,7 +156,7 @@ export const OrmChecklistView: React.FC<OrmChecklistViewProps> = ({
     setScanFeedback(null);
     setScanningPaper(true);
     try {
-      const result = await scanPaperOrmSheet(file, selections);
+      const result = await scanPaperOrmSheet(file, selections, ormType);
       setSelections(result.selections);
 
       if (result.headerUpdates.pilotName) {
@@ -253,7 +275,7 @@ export const OrmChecklistView: React.FC<OrmChecklistViewProps> = ({
         status: evaluation.initialStatus,
         colorHex: evaluation.riskMeta.colorHex,
       });
-      setSelections(getDefaultSelections());
+      setSelections(getDefaultSelections(ormType));
       setAircraftTail('');
       setMissionCallsign('');
       setMitigationNotes('');
@@ -277,7 +299,9 @@ export const OrmChecklistView: React.FC<OrmChecklistViewProps> = ({
             My Flight ORM
           </h1>
           <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
-            Pre-flight 16-item risk assessment · Real-time four-tier scoring and MDA routing
+            {ormType === 'operations'
+              ? 'Operations ORM (AC OPSS) · 16-item assessment · Det Comd / ACOO / ACC routing'
+              : 'Training ORM (407 ACTG) · 16-item assessment · CO / GOO / Comd routing'}
           </p>
         </div>
 
@@ -374,6 +398,15 @@ export const OrmChecklistView: React.FC<OrmChecklistViewProps> = ({
                       <span className="font-display text-xl font-bold text-slate-900 dark:text-slate-100">
                         {orm.missionCallsign}
                       </span>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                          resolveEffectiveOrmType(orm) === 'operations'
+                            ? 'bg-indigo-100 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-300'
+                            : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        {resolveEffectiveOrmType(orm) === 'operations' ? 'Operations' : 'Training'}
+                      </span>
                       <span className="font-mono-data text-xs text-slate-500 dark:text-slate-400">
                         {orm.aircraftTail} · {orm.sortieDate}
                       </span>
@@ -411,6 +444,52 @@ export const OrmChecklistView: React.FC<OrmChecklistViewProps> = ({
         </section>
       ) : (
         <form onSubmit={(e) => void handleSubmit(e)} noValidate>
+          {/* Training vs. Operations ORM Mode Toggle */}
+          <div className="mb-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                ORM Form Type
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                {ormType === 'operations'
+                  ? 'AC OPSS Operations ORM — Sortie Type includes SOF/AR & AE/AI/CAS · MDA: Det Comd / ACOO / ACC'
+                  : '407 ACTG Training ORM — Standard training sortie matrix · MDA: CO / GOO / Comd'}
+              </p>
+            </div>
+            <div
+              className="inline-flex items-center p-1 rounded-lg bg-slate-200/80 dark:bg-slate-800/90 self-start sm:self-auto shrink-0"
+              role="radiogroup"
+              aria-label="Select ORM type"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={ormType === 'training'}
+                onClick={() => handleOrmTypeChange('training')}
+                className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                  ormType === 'training'
+                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+              >
+                Training ORM
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={ormType === 'operations'}
+                onClick={() => handleOrmTypeChange('operations')}
+                className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                  ormType === 'operations'
+                    ? 'bg-indigo-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+              >
+                Operations ORM
+              </button>
+            </div>
+          </div>
+
           {validationErrors.length > 0 && (
             <div
               role="alert"
@@ -471,9 +550,10 @@ export const OrmChecklistView: React.FC<OrmChecklistViewProps> = ({
                       onClick={() =>
                         printOrmSheet(
                           buildPrintableOrmFromDraft({
+                            ormType,
                             pilotName,
                             rankCallsign,
-                            pilotRole: user.commandRole,
+                            pilotRole: activePilotRole,
                             sortieDate,
                             aircraftTail,
                             missionCallsign,
@@ -629,7 +709,7 @@ export const OrmChecklistView: React.FC<OrmChecklistViewProps> = ({
 
               {/* Sections A, B, C Checklist */}
               {ORM_SECTIONS.map((section) => {
-                const items = ORM_CHECKLIST_ITEMS.filter((i) => i.section === section.id);
+                const items = activeChecklistItems.filter((i) => i.section === section.id);
                 const sectionSubtotal = evaluation.sectionScores[section.id];
 
                 return (

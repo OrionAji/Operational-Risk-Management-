@@ -1,4 +1,4 @@
-import type { OrmChecklistItem, OrmSectionId } from '../types/orm';
+import type { OrmChecklistItem, OrmSectionId, OrmType } from '../types/orm';
 
 export const ORM_SECTIONS: { id: OrmSectionId; code: string; title: string; subtitle: string }[] = [
   {
@@ -212,3 +212,27 @@ export const ORM_CHECKLIST_ITEMS: OrmChecklistItem[] = [
     ],
   },
 ];
+
+export const OPERATIONS_ORM_CHECKLIST_ITEMS: OrmChecklistItem[] = ORM_CHECKLIST_ITEMS.map((item) => {
+  if (item.id !== 'sortie_type') {
+    return item;
+  }
+  return {
+    id: 'sortie_type',
+    number: 9,
+    section: 'B',
+    title: 'Sortie Type',
+    subtitle: 'Select exact points (4–6) for AE / AI / CAS sortie',
+    options: [
+      { id: 'local', label: 'Local', points: 0 },
+      { id: 'off_station', label: 'Off Station', points: 1 },
+      { id: 'sof', label: 'SOF', points: 2 },
+      { id: 'ar', label: 'AR', points: 3 },
+      { id: 'ae_ai_cas', label: 'AE / AI / CAS', points: 4, variableScores: [4, 5, 6] },
+    ],
+  };
+});
+
+export function getOrmChecklistItems(ormType: OrmType = 'training'): OrmChecklistItem[] {
+  return ormType === 'operations' ? OPERATIONS_ORM_CHECKLIST_ITEMS : ORM_CHECKLIST_ITEMS;
+}
